@@ -145,6 +145,7 @@ body.busy .rig { animation-duration: 4s; }
 .pname { display: flex; align-items: center; gap: 8px; font-size: 30px; font-weight: 600; letter-spacing: -0.02em; }
 .ib.profile .sub { font-size: 13px; }
 .status { position: fixed; left: 0; right: 0; bottom: 24px; text-align: center; font-size: 12px; letter-spacing: 0.08em; color: var(--dim); }
+.status.error { color: #ff9e9e; letter-spacing: 0; max-width: 640px; margin: 0 auto; padding: 0 24px; line-height: 1.5; user-select: text; }
 
 /* ---- mods panel ---- */
 .mods {

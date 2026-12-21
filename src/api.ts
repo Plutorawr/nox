@@ -20,6 +20,19 @@ export interface LoginEvents {
   failed: (message: string) => void;
 }
 
+export interface LaunchEvents {
+  progress: (pct: number, text: string) => void;
+  exited: (code: number | null, logPath: string) => void;
+}
+
+export interface MemoryPlan {
+  totalGb: number;
+  gameGb: number;
+}
+
+let offLaunch: (() => void)[] = [];
+let fakeExit: (() => void) | null = null;
+
 export const inTauri = "__TAURI_INTERNALS__" in window;
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -84,6 +97,42 @@ export const api = {
   async logout(): Promise<void> {
     if (inTauri) return invoke("logout");
     localStorage.removeItem(FAKE_KEY);
+  },
+
+  /** True in development builds, where an offline test player may play (never in releases). */
+  async devBuild(): Promise<boolean> {
+    return inTauri ? invoke<boolean>("dev_build") : false;
+  },
+
+  async memoryPlan(): Promise<MemoryPlan> {
+    return inTauri ? invoke<MemoryPlan>("memory_plan") : { totalGb: 16, gameGb: 4 };
+  },
+
+  /** Downloads what's needed and starts the game. Resolves once Minecraft is running. */
+  async launch(req: { profileId: string; version: string; offline?: boolean }, on: LaunchEvents): Promise<void> {
+    if (inTauri) {
+      const { listen } = await import("@tauri-apps/api/event");
+      offLaunch.forEach((f) => f());
+      offLaunch = await Promise.all([
+        listen<{ pct: number; text: string }>("launch-progress", (e) => on.progress(e.payload.pct, e.payload.text)),
+        listen<{ code: number | null; log: string }>("game-exited", (e) => on.exited(e.payload.code, e.payload.log)),
+      ]);
+      return invoke("launch", { req });
+    }
+    // Pretend: a progress bar, then a "game" that runs until Stop.
+    const steps: [number, string][] = [[5, "Getting Java 21"], [30, "Downloading the game"], [55, "Downloading sounds and textures"], [96, "Starting Minecraft"]];
+    for (let p = 0; p <= 100; p += 2) {
+      const text = [...steps].reverse().find(([at]) => p >= at)?.[1] ?? "Signing in";
+      on.progress(p, text);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    fakeExit = () => on.exited(0, "");
+  },
+
+  async stopGame(): Promise<void> {
+    if (inTauri) return invoke("stop_game");
+    fakeExit?.();
+    fakeExit = null;
   },
 
   async openUrl(url: string): Promise<void> {

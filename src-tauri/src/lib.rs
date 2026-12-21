@@ -1,10 +1,12 @@
 mod auth;
+mod launcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(auth::LoginState::default())
+        .manage(launcher::launch::GameState::default())
         .invoke_handler(tauri::generate_handler![
             auth::account_get,
             auth::account_refresh,
@@ -12,6 +14,10 @@ pub fn run() {
             auth::login_cancel,
             auth::logout,
             auth::login_configured,
+            launcher::launch::launch,
+            launcher::launch::stop_game,
+            launcher::launch::memory_plan,
+            launcher::launch::dev_build,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nox");

@@ -3,7 +3,8 @@ import { MODS, PROFILES, type Profile } from "./data";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 
 // ---- state ----------------------------------------------------------------
-// Profiles and mods are still placeholders (phases 5–6). Launching is simulated (phase 4).
+// Profiles and mods are still placeholders (phases 5–6). Fabric profiles start plain
+// Minecraft until phase 6 adds Fabric.
 
 type Phase = "idle" | "busy" | "running";
 
@@ -35,7 +36,10 @@ let loginConfigured = true;
 let loginOpen = false;
 let phase: Phase = "idle";
 let pct = 0;
-let timer: number | undefined;
+let note = ""; // progress step, or the last launch error
+let failed = false;
+let stopping = false;
+let devBuild = false; // development builds may play offline as a test player
 let query = "";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -80,21 +84,30 @@ function renderMods() {
     : `<div class="empty">No mods match “${esc(query)}”</div>`;
 }
 
+const offlineTest = () => !account && devBuild;
+const canPlay = () => !!account || devBuild;
+
 function renderPlay() {
   const cur = current();
-  const label = !account ? "SIGN IN" : phase === "busy" ? `${pct}%` : phase === "running" ? "STOP" : "PLAY";
+  const label = !canPlay() ? "SIGN IN" : phase === "busy" ? `${pct}%` : phase === "running" ? "STOP" : offlineTest() ? "TEST" : "PLAY";
   $("play-label").textContent = label;
-  $("pill-icon").style.display = account && phase === "idle" ? "" : "none";
-  $("fig").setAttribute("aria-label", !account ? "Sign in to play" : phase === "idle" ? `Play ${cur.name}` : label);
+  $("pill-icon").style.display = canPlay() && phase === "idle" ? "" : "none";
+  $("fig").setAttribute("aria-label", !canPlay() ? "Sign in to play" : phase === "idle" ? `Play ${cur.name}` : label);
   document.documentElement.style.setProperty("--deg", `${Math.round(pct * 3.6)}deg`);
   document.body.classList.toggle("busy", phase === "busy");
-  $("status").textContent = !account
-    ? "SIGN IN WITH MICROSOFT TO PLAY"
-    : phase === "busy"
-      ? pct < 25 ? "CHECKING JAVA 21" : pct < 75 ? "DOWNLOADING GAME FILES" : "STARTING MINECRAFT"
-      : phase === "running"
-        ? `RUNNING · ${cur.name.toUpperCase()} ${cur.version}`
-        : "READY · CLICK YOUR PLAYER TO PLAY";
+  const s = $("status");
+  s.classList.toggle("error", failed && phase === "idle");
+  s.textContent = phase === "busy"
+    ? note.toUpperCase()
+    : phase === "running"
+      ? `RUNNING · ${cur.name.toUpperCase()} ${cur.version}`
+      : failed
+        ? note
+        : !canPlay()
+          ? "SIGN IN WITH MICROSOFT TO PLAY"
+          : offlineTest()
+            ? "DEV BUILD · OFFLINE TEST PLAYER · NOT IN RELEASES"
+            : "READY · CLICK YOUR PLAYER TO PLAY";
 }
 
 function renderSettings() {
@@ -181,29 +194,55 @@ function closeLogin(cancel = true) {
 
 // ---- actions --------------------------------------------------------------
 
-function play() {
-  if (!account) {
+async function play() {
+  if (!canPlay()) {
     openLogin();
     return;
   }
   if (phase === "busy") return;
   if (phase === "running") {
-    phase = "idle";
-    pct = 0;
-    renderPlay();
+    stopping = true;
+    await api.stopGame();
     return;
   }
+  const cur = current();
   phase = "busy";
   pct = 0;
+  failed = false;
+  note = "Getting ready";
   renderPlay();
-  timer = window.setInterval(() => {
-    pct = Math.min(100, pct + 2);
-    if (pct >= 100) {
-      window.clearInterval(timer);
-      phase = "running";
-    }
+  try {
+    await api.launch(
+      { profileId: cur.id, version: cur.version, offline: offlineTest() },
+      {
+        progress: (p, text) => {
+          if (phase !== "busy") return;
+          pct = Math.max(pct, p);
+          note = text;
+          renderPlay();
+        },
+        exited: (code) => {
+          phase = "idle";
+          pct = 0;
+          failed = code !== 0 && code !== null && !stopping;
+          note = failed ? `Minecraft closed with an error (code ${code}). Details: nox-launch.log in the profile folder.` : "";
+          stopping = false;
+          renderPlay();
+          if (saved.closeOnLaunch) windowAction("show");
+        },
+      },
+    );
+    phase = "running";
+    pct = 100;
     renderPlay();
-  }, 60);
+    if (saved.closeOnLaunch) windowAction("hide");
+  } catch (e) {
+    phase = "idle";
+    pct = 0;
+    failed = true;
+    note = String(e);
+    renderPlay();
+  }
 }
 
 function pickProfile(id: string) {
@@ -226,12 +265,17 @@ function toggleMod(id: string) {
 
 // ---- window controls (only inside the desktop app) -------------------------
 
-async function windowAction(action: "minimize" | "close") {
+async function windowAction(action: "minimize" | "close" | "hide" | "show") {
   if (!("__TAURI_INTERNALS__" in window)) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const win = getCurrentWindow();
   if (action === "minimize") await win.minimize();
-  else await win.close();
+  else if (action === "hide") await win.hide();
+  else if (action === "show") {
+    await win.show();
+    await win.unminimize();
+    await win.setFocus();
+  } else await win.close();
 }
 
 // Shrink the scene to fit small windows.
@@ -312,6 +356,8 @@ async function start() {
   renderMods();
   fitScene();
   loginConfigured = await api.loginConfigured();
+  devBuild = await api.devBuild();
+  api.memoryPlan().then((m) => ($("memory").textContent = `Auto · ${m.gameGb} GB`));
   await setAccount(await api.account());
   // Quietly re-check the account online (name or skin may have changed).
   if (account) {
