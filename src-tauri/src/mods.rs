@@ -42,7 +42,28 @@ pub struct InstalledMod {
     pub auto: bool,
     /// Projects this mod needs.
     pub deps: Vec<String>,
+    /// Switched off because it has no version for the profile's Minecraft version.
+    /// Its file is renamed to `<filename>.disabled`, which Fabric ignores.
+    #[serde(default)]
+    pub disabled: bool,
 }
+
+impl InstalledMod {
+    /// The file's current name in the mods folder.
+    fn file_on_disk(&self) -> String {
+        if self.disabled { format!("{}.disabled", self.filename) } else { self.filename.clone() }
+    }
+}
+
+/// A mod (or a mod it needs) has no file for this Minecraft version.
+#[derive(Debug)]
+struct NoVersion(String);
+impl std::fmt::Display for NoVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for NoVersion {}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,7 +140,7 @@ async fn install_one(app: &AppHandle, c: &reqwest::Client, p: &Profile, project:
         return Ok(());
     }
     let Some(ver) = best_version(c, &project_id, &p.version).await? else {
-        bail!("{title} has no version for Minecraft {} with Fabric.", p.version);
+        return Err(NoVersion(format!("{title} has no version for Minecraft {} with Fabric.", p.version)).into());
     };
     let files = ver["files"].as_array().cloned().unwrap_or_default();
     let file = files.iter().find(|f| f["primary"] == true).or_else(|| files.first()).context("no file to download")?;
@@ -152,6 +173,7 @@ async fn install_one(app: &AppHandle, c: &reqwest::Client, p: &Profile, project:
         filename,
         auto,
         deps: required.clone(),
+        disabled: false,
     });
     for dep in required {
         Box::pin(install_one(app, c, p, &dep, true, list, depth + 1)).await?;
@@ -165,7 +187,7 @@ fn drop_unneeded(app: &AppHandle, id: &str, list: &mut Vec<InstalledMod>) -> Res
         let needed: HashSet<String> = list.iter().flat_map(|m| m.deps.iter().cloned()).collect();
         let Some(pos) = list.iter().position(|m| m.auto && !needed.contains(&m.project_id)) else { return Ok(()) };
         let m = list.remove(pos);
-        let _ = std::fs::remove_file(mods_dir(app, id)?.join(&m.filename));
+        let _ = std::fs::remove_file(mods_dir(app, id)?.join(m.file_on_disk()));
     }
 }
 
@@ -211,6 +233,11 @@ pub async fn mod_install(app: AppHandle, profile_id: String, project_id: String)
     let p = fabric_profile(&app, &profile_id).map_err(err)?;
     let c = client().map_err(err)?;
     let mut list = read_list(&app, &p.id).map_err(err)?;
+    // A switched-off mod gets another try: forget it and install it fresh.
+    if let Some(pos) = list.iter().position(|m| m.project_id == project_id && m.disabled) {
+        let m = list.remove(pos);
+        let _ = std::fs::remove_file(mods_dir(&app, &p.id).map_err(err)?.join(m.file_on_disk()));
+    }
     // Picking a mod that was only added automatically makes it the player's own.
     if let Some(m) = list.iter_mut().find(|m| m.project_id == project_id) {
         m.auto = false;
@@ -235,9 +262,69 @@ pub async fn mod_remove(app: AppHandle, profile_id: String, project_id: String) 
     let mut list = read_list(&app, &profile_id).map_err(err)?;
     if let Some(pos) = list.iter().position(|m| m.project_id == project_id) {
         let m = list.remove(pos);
-        let _ = std::fs::remove_file(mods_dir(&app, &profile_id).map_err(err)?.join(&m.filename));
+        let _ = std::fs::remove_file(mods_dir(&app, &profile_id).map_err(err)?.join(m.file_on_disk()));
     }
     drop_unneeded(&app, &profile_id, &mut list).map_err(err)?;
     write_list(&app, &profile_id, &list).map_err(err)?;
     Ok(list)
+}
+
+#[derive(Serialize)]
+pub struct ModsUpdate {
+    mods: Vec<InstalledMod>,
+    /// Titles of mods switched off because they don't fit the new version yet.
+    missing: Vec<String>,
+}
+
+/// After a profile's Minecraft version changes: gets each of the player's mods
+/// (and what they need) again for the new version. Mods with no fitting version
+/// are switched off rather than deleted, and get another try on the next update.
+#[tauri::command]
+pub async fn mods_update(app: AppHandle, profile_id: String) -> Result<ModsUpdate, String> {
+    let _g = LOCK.lock().await;
+    let p = fabric_profile(&app, &profile_id).map_err(err)?;
+    let c = client().map_err(err)?;
+    let dir = mods_dir(&app, &p.id).map_err(err)?;
+    let old = read_list(&app, &p.id).map_err(err)?;
+    let old_files: HashSet<String> = old.iter().map(InstalledMod::file_on_disk).collect();
+
+    let mut new: Vec<InstalledMod> = vec![];
+    let mut off: Vec<InstalledMod> = vec![];
+    let mut missing = vec![];
+    for m in old.iter().filter(|m| !m.auto) {
+        let before = new.len();
+        match install_one(&app, &c, &p, &m.project_id, false, &mut new, 0).await {
+            Ok(()) => {}
+            Err(e) if e.downcast_ref::<NoVersion>().is_some() => {
+                new.truncate(before);
+                missing.push(m.title.clone());
+                off.push(InstalledMod { auto: false, deps: vec![], disabled: true, ..m.clone() });
+            }
+            Err(e) => {
+                // Modrinth unreachable or similar: leave everything as it was.
+                for n in &new {
+                    if !old_files.contains(&n.filename) {
+                        let _ = std::fs::remove_file(dir.join(&n.filename));
+                    }
+                }
+                return Err(format!("Couldn't update the mods: {}", err(e)));
+            }
+        }
+    }
+
+    // Switch off the mods that don't fit, then delete old files nothing uses now.
+    let mut used: HashSet<String> = new.iter().map(|m| m.filename.clone()).collect();
+    for m in &off {
+        let from = dir.join(old.iter().find(|o| o.project_id == m.project_id).map(InstalledMod::file_on_disk).unwrap_or_default());
+        if !used.contains(&m.filename) {
+            let _ = std::fs::rename(&from, dir.join(m.file_on_disk()));
+        }
+        used.insert(m.file_on_disk());
+    }
+    for f in old_files.difference(&used) {
+        let _ = std::fs::remove_file(dir.join(f));
+    }
+    new.extend(off);
+    write_list(&app, &p.id, &new).map_err(err)?;
+    Ok(ModsUpdate { mods: new, missing })
 }

@@ -59,6 +59,12 @@ export interface InstalledMod {
   filename: string;
   auto: boolean; // added because another mod needs it
   deps: string[];
+  disabled?: boolean; // switched off: no version for the profile's Minecraft version
+}
+
+export interface ModsUpdate {
+  mods: InstalledMod[];
+  missing: string[]; // titles of mods switched off
 }
 
 // Browser preview only.
@@ -228,6 +234,23 @@ export const api = {
     const needed = new Set(list.flatMap((m) => m.deps));
     list = list.filter((m) => !m.auto || needed.has(m.projectId));
     return storeFakeMods(profileId, list);
+  },
+
+  /** After a version change: gets the profile's mods again for its new version. */
+  async updateMods(profileId: string): Promise<ModsUpdate> {
+    if (inTauri) return invoke<ModsUpdate>("mods_update", { profileId });
+    // Preview: pretend Iris has no version for anything older than 1.17.
+    await new Promise((r) => setTimeout(r, 1200));
+    const ver = fakeProfiles().profiles.find((p) => p.id === profileId)?.version ?? "";
+    const tooOld = /^1\.(14|15|16)(\.|$)/.test(ver);
+    const missing: string[] = [];
+    const list = fakeMods(profileId).map((m) => {
+      const off = m.projectId === "iris" && tooOld;
+      if (off && !m.auto) missing.push(m.title);
+      return { ...m, disabled: off, deps: off ? [] : m.deps, version: off ? m.version : "1.0.1" };
+    });
+    const needed = new Set(list.flatMap((m) => m.deps));
+    return { mods: storeFakeMods(profileId, list.filter((m) => !m.auto || needed.has(m.projectId))), missing };
   },
 
   /** True in development builds, where an offline test player may play (never in releases). */

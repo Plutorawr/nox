@@ -7,6 +7,17 @@ mod profiles;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Remembers where the window was and how big. Only size, position and
+        // maximized: never "hidden", so Nox can't start invisible after a game.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .manage(auth::LoginState::default())
         .manage(launcher::launch::GameState::default())
         .invoke_handler(tauri::generate_handler![
@@ -30,6 +41,7 @@ pub fn run() {
             mods::mods_installed,
             mods::mod_install,
             mods::mod_remove,
+            mods::mods_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nox");

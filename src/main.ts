@@ -35,6 +35,8 @@ let phase: Phase = "idle";
 let pct = 0;
 let note = ""; // progress step, or the last launch error
 let failed = false;
+let notice = ""; // a short message for the status line, e.g. after updating mods
+let updatingMods = false;
 let stopping = false;
 let devBuild = false; // development builds may play offline as a test player
 let query = "";
@@ -51,8 +53,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const BLANK: Profile = { id: "", name: "", version: "", loader: "Vanilla" };
 const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
+const activeMods = () => installed.filter((m) => !m.disabled).length;
 const meta = (p: Profile) =>
-  `${p.version} · ${p.loader}` + (p.loader === "Fabric" && p.id === current().id ? ` · ${installed.length} mod${installed.length === 1 ? "" : "s"}` : "");
+  `${p.version} · ${p.loader}` + (p.loader === "Fabric" && p.id === current().id ? ` · ${activeMods()} mod${activeMods() === 1 ? "" : "s"}` : "");
 
 // ---- rendering ------------------------------------------------------------
 
@@ -99,7 +102,11 @@ function renderMods() {
     parts.push(
       ...own.map(
         (m) => `<div class="mod">${ICON_BLANK}
-        <div class="mod-text"><div class="name">${esc(m.title)}</div><div class="sub">${m.auto ? `Needed by ${esc(neededBy(m.projectId) || "another mod")}` : `Version ${esc(m.version)}`}</div></div>
+        <div class="mod-text"><div class="name">${esc(m.title)}</div>${
+          m.disabled
+            ? `<div class="sub warn">Switched off · no version for ${esc(current().version)} yet</div>`
+            : `<div class="sub">${m.auto ? `Needed by ${esc(neededBy(m.projectId) || "another mod")}` : `Version ${esc(m.version)}`}</div>`
+        }</div>
         ${m.auto && neededBy(m.projectId) ? "" : modButton(m.projectId)}
       </div>`,
       ),
@@ -185,8 +192,10 @@ function renderPlay() {
     ? note.toUpperCase()
     : phase === "running"
       ? `RUNNING · ${cur.name.toUpperCase()} ${cur.version}`
-      : failed
-        ? note
+      : updatingMods
+        ? `UPDATING MODS FOR ${cur.version}…`
+      : failed || notice
+        ? failed ? note : notice
         : !canPlay()
           ? "SIGN IN WITH MICROSOFT TO PLAY"
           : offlineTest()
@@ -295,7 +304,7 @@ function confirmMode(on: boolean) {
 }
 
 async function openEditor(p: Profile | null) {
-  if (phase !== "idle") return;
+  if (phase !== "idle" || updatingMods) return;
   (document.activeElement as HTMLElement | null)?.blur();
   editing = p ? { ...p } : { ...BLANK, version: versions[0] ?? "" };
   const isNew = !p;
@@ -337,6 +346,7 @@ async function saveEditor(e: Event) {
     $("ed-name").focus();
     return;
   }
+  const before = profiles.find((p) => p.id === editing!.id);
   try {
     const all = await api.saveProfile(editing);
     profiles = all.profiles;
@@ -344,10 +354,34 @@ async function saveEditor(e: Event) {
     closeEditor();
     renderPlay();
     await loadInstalled();
+    if (before && current().loader === "Fabric" && before.version !== current().version && installed.length) await updateMods();
     search(0);
   } catch (err) {
     $("ed-error").textContent = String(err);
   }
+}
+
+/** The profile's Minecraft version changed: get its mods again for the new version. */
+async function updateMods() {
+  const cur = current();
+  updatingMods = true;
+  failed = false;
+  note = notice = "";
+  renderPlay();
+  try {
+    const r = await api.updateMods(cur.id);
+    if (current().id === cur.id) installed = r.mods;
+    notice = r.missing.length
+      ? `Mods updated for ${cur.version}. Switched off for now (no version yet): ${r.missing.join(", ")}`
+      : `Mods updated for ${cur.version}`;
+  } catch (e) {
+    failed = true;
+    note = String(e);
+  }
+  updatingMods = false;
+  renderProfile();
+  renderMods();
+  renderPlay();
 }
 
 async function deleteEditing() {
@@ -373,7 +407,8 @@ async function play() {
     openLogin();
     return;
   }
-  if (phase === "busy") return;
+  if (phase === "busy" || updatingMods) return;
+  notice = "";
   if (phase === "running") {
     stopping = true;
     await api.stopGame();
@@ -420,9 +455,10 @@ async function play() {
 }
 
 function pickProfile(id: string) {
-  if (phase !== "idle") return;
+  if (phase !== "idle" || updatingMods) return;
   selected = id;
   failed = false;
+  notice = "";
   api.selectProfile(id);
   installed = [];
   hits = [];
