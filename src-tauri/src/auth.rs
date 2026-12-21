@@ -1,7 +1,7 @@
-﻿//! Microsoft sign-in for Minecraft.
+//! Microsoft sign-in for Minecraft.
 //!
-//! Steps: device code (you type a code on Microsoft's site) â†’ Microsoft token â†’
-//! Xbox Live token â†’ XSTS token â†’ Minecraft token â†’ Minecraft profile (name + skin).
+//! Steps: device code (you type a code on Microsoft's site) → Microsoft token →
+//! Xbox Live token → XSTS token → Minecraft token → Minecraft profile (name + skin).
 //! The long-lived Microsoft *refresh token* is kept in Windows Credential Manager.
 //! The account's public info (name, id, skin) is kept in `account.json`.
 
@@ -15,7 +15,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Paste the "Application (client) ID" from Azure here (see MICROSOFT-SETUP.md).
-pub const CLIENT_ID: &str = "";
+pub const CLIENT_ID: &str = "93be1512-8165-43c0-97fd-7441f04abf6f";
 
 const SCOPE: &str = "XboxLive.signin offline_access";
 const MS_DEVICE: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
@@ -189,7 +189,7 @@ fn xerr_message(code: u64) -> String {
     }
 }
 
-/// Microsoft access token â†’ Minecraft token + profile. `step` reports progress.
+/// Microsoft access token → Minecraft token + profile. `step` reports progress.
 async fn minecraft_from_ms(c: &reqwest::Client, ms_access: &str, step: &(dyn Fn(&str) + Sync)) -> Result<(String, Account)> {
     step("Signing in to Xbox Live");
     let xbl: Value = c

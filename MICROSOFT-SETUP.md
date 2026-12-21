@@ -1,5 +1,12 @@
 # Setting up Microsoft sign-in for Nox
 
+> **Status (2026-12-21):** Part A is done. App "Nox" is registered in the "Pluto" directory:
+> - Application (client) ID: `93be1512-8165-43c0-97fd-7441f04abf6f` (already in `src-tauri/src/auth.rs`)
+> - Directory (tenant) ID: `4cd44f43-e106-46bf-9785-63ca5f4c2e4a`
+> - Personal Microsoft accounts only, public client flows on.
+>
+> Still to do: **Part B**, Mojang's approval form.
+
 Minecraft only lets **approved** launchers sign players in. You do two things once:
 
 1. **Register Nox with Microsoft** (about 10 minutes) to get a *client ID*: a public ID that tells Microsoft "this sign-in is for Nox". It is not a password or secret.
@@ -12,7 +19,7 @@ Until Mojang approves, Nox can show the sign-in code and get as far as Xbox, but
 ## Part A: Register the app (Microsoft Entra / Azure)
 
 1. Open **https://portal.azure.com** and sign in with your Microsoft account.
-   - If it says you need a directory, a tenant or an Azure subscription, create the free Azure account it offers. Microsoft may ask for a card to confirm who you are; registering an app is free.
+   - A plain personal Microsoft account can't register apps any more: Azure shows "The ability to create applications outside of a directory has been deprecated". You first need a *directory* (Microsoft's word for an organization space). The usual way is **signing up for Azure** (free account) at https://azure.microsoft.com/free; Microsoft asks for a phone number and a card to confirm who you are. Registering an app costs nothing. Afterwards, sign in to the portal again and continue below.
 2. In the search bar at the top, type **App registrations** and open it.
 3. Click **+ New registration**.
    - **Name:** `Nox`
