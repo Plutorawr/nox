@@ -30,7 +30,7 @@ export interface MemoryPlan {
   gameGb: number;
 }
 
-export type Loader = "Vanilla" | "Fabric";
+export type Loader = "Fabric"; // Nox is Fabric-only
 
 export interface Profile {
   id: string; // fixed; also the folder name. Empty when creating.
@@ -60,6 +60,7 @@ export interface InstalledMod {
   auto: boolean; // added because another mod needs it
   deps: string[];
   disabled?: boolean; // switched off: no version for the profile's Minecraft version
+  icon?: string | null;
 }
 
 export interface ModsUpdate {
@@ -77,7 +78,7 @@ function fakeProfiles(): Profiles {
   const saved = localStorage.getItem(FAKE_PROFILES);
   return saved
     ? JSON.parse(saved)
-    : { profiles: [{ id: "survival", name: "Survival", version: "1.21.4", loader: "Vanilla" }], selected: "survival" };
+    : { profiles: [{ id: "survival", name: "Survival", version: "1.21.4", loader: "Fabric" }], selected: "survival" };
 }
 function storeFake(p: Profiles): Profiles {
   localStorage.setItem(FAKE_PROFILES, JSON.stringify(p));
@@ -156,6 +157,21 @@ export const api = {
   async profiles(): Promise<Profiles> {
     if (inTauri) return invoke<Profiles>("profiles_get");
     return fakeProfiles();
+  },
+
+  /** Mojang's official picture for each release (version → address); empty when offline. */
+  async versionImages(): Promise<Record<string, string>> {
+    if (inTauri) return invoke<Record<string, string>>("version_images").catch(() => ({}));
+    try {
+      const feed = await (await fetch("https://launchercontent.mojang.com/v2/javaPatchNotes.json")).json();
+      return Object.fromEntries(
+        (feed.entries as { version: string; type: string; image?: { url: string } }[])
+          .filter((e) => e.type === "release" && e.image?.url.startsWith("/v2/images/"))
+          .map((e) => [e.version, `https://launchercontent.mojang.com${e.image!.url}`]),
+      );
+    } catch {
+      return {};
+    }
   },
 
   async versions(): Promise<string[]> {
@@ -251,6 +267,12 @@ export const api = {
     });
     const needed = new Set(list.flatMap((m) => m.deps));
     return { mods: storeFakeMods(profileId, list.filter((m) => !m.auto || needed.has(m.projectId))), missing };
+  },
+
+  /** The skin shown when signed out (TatsuroTaira's), or null if it can't be had. */
+  async defaultSkin(): Promise<{ skin: string; slim: boolean } | null> {
+    if (inTauri) return invoke<{ skin: string; slim: boolean }>("default_skin").catch(() => null);
+    return { skin: "https://textures.minecraft.net/texture/1ac6fdd16389af1de511377942823c361bbd7f5d0bb3331ffe6a1ddc16d7f753", slim: true };
   },
 
   /** True in development builds, where an offline test player may play (never in releases). */

@@ -8,6 +8,7 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
+    <canvas class="dust" id="dust" aria-hidden="true"></canvas>
     <header class="topbar" data-tauri-drag-region>
       <div class="brand" data-tauri-drag-region>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#B9B4FF" stroke-width="1.5"/><circle cx="10" cy="7" r="5" fill="#07070A"/></svg>
@@ -54,6 +55,7 @@
     <main class="stage">
       <div class="scene" id="scene">
         <div class="floor" aria-hidden="true"><div></div></div>
+        <div class="cshadow" aria-hidden="true"></div>
         <button class="fig" id="fig" aria-label="Play">
           <div class="rig" id="rig"></div>
         </button>
@@ -101,41 +103,34 @@
       </div>
     </div>
 
-    <div class="overlay" id="editor" hidden>
-      <form class="card dialog" id="editor-form" role="dialog" aria-modal="true" aria-labelledby="editor-title" novalidate>
-        <div class="strong big-t" id="editor-title">New profile</div>
-        <div id="editor-fields">
-          <label class="field"><span class="sub">Name</span>
-            <input id="ed-name" maxlength="32" autocomplete="off" spellcheck="false" />
-          </label>
-          <label class="field"><span class="sub">Minecraft version</span>
-            <select id="ed-version"></select>
-          </label>
-          <div class="field"><span class="sub" id="ed-loader-label">Loader</span>
-            <div class="seg" role="radiogroup" aria-labelledby="ed-loader-label">
-              <button type="button" role="radio" data-loader="Vanilla">Vanilla</button>
-              <button type="button" role="radio" data-loader="Fabric">Fabric</button>
-            </div>
-          </div>
+    <!-- Profile editor: the player moves left, its name becomes this box, the settings slide in. -->
+    <input class="nameedit" id="ed-name" form="editor-form" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Profile name" aria-label="Profile name" inert />
+    <form class="editpanel" id="editor-form" aria-labelledby="editor-title" novalidate inert>
+      <div class="eyebrow" id="editor-title">EDIT PROFILE</div>
+      <div id="editor-fields">
+        <div class="f"><span id="ed-version-label">Minecraft version</span>
+          <div class="vtiles" id="ed-version" role="radiogroup" aria-labelledby="ed-version-label"></div>
         </div>
-        <p class="sub confirm" id="ed-confirm" hidden></p>
-        <div class="login-status error" id="ed-error" role="alert"></div>
-        <div class="actions" id="ed-actions">
-          <button type="button" class="btn danger" id="ed-delete">Delete</button>
-          <button type="button" class="btn" id="ed-cancel">Cancel</button>
-          <button type="submit" class="btn primary" id="ed-save">Create</button>
-        </div>
-        <div class="actions" id="ed-confirm-actions" hidden>
-          <button type="button" class="btn" id="ed-keep">Keep it</button>
-          <button type="button" class="btn danger solid" id="ed-really-delete">Delete profile</button>
-        </div>
-      </form>
-    </div>
+      </div>
+      <p class="confirm" id="ed-confirm" hidden></p>
+      <div class="login-status error" id="ed-error" role="alert"></div>
+      <div class="ebar" id="ed-actions">
+        <button type="button" class="btn danger" id="ed-delete">Delete profile</button>
+        <span></span>
+        <button type="button" class="btn" id="ed-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="ed-save">Save</button>
+      </div>
+      <div class="ebar" id="ed-confirm-actions" hidden>
+        <button type="button" class="btn" id="ed-keep">Keep it</button>
+        <button type="button" class="btn danger solid" id="ed-really-delete">Delete profile</button>
+      </div>
+    </form>
 
-    <aside class="mods" id="mods" hidden>
-      <div class="mods-head">
-        <div><div class="strong big-t">Mods</div><div class="sub" id="mods-sub"></div></div>
-        <button class="ib icon" id="close-mods" aria-label="Close mods"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 2.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <!-- Mods: like the profile editor, the player moves left and mod tiles slide in. -->
+    <aside class="modpanel" id="mods" aria-label="Mods" inert>
+      <div class="modhead">
+        <div><div class="eyebrow">MODS</div><div class="sub" id="mods-sub"></div></div>
+        <button class="btn" id="close-mods">Done</button>
       </div>
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A99A8" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

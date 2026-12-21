@@ -17,11 +17,11 @@ A hyper-minimal Minecraft: Java Edition launcher. Dark and sleek, no bloat.
 | Tech | Tauri v2: interface in TypeScript (plain, no framework), core in Rust (small and fast) |
 | Login | Microsoft from the start (device-code sign-in: Nox never sees your password) |
 | Profiles | Each profile = game version + loader + its **own folder** (separate saves, mods, settings) |
-| Loaders | Vanilla and Fabric |
+| Loaders | Fabric only (Vanilla was dropped 2026-12-21; old Vanilla profiles become Fabric) |
 | Mods | Built-in Modrinth search for Fabric profiles; installs required dependencies (e.g. Fabric API) automatically |
 | Java | Downloaded automatically (Mojang's own Java builds) |
 | Performance | Automatic and invisible: sensible memory and Java flags picked for your PC, no tuning screens |
-| Versions | Release versions that Fabric supports (1.14+); snapshots off |
+| Versions | Release versions that Fabric supports (1.14+); snapshots off. The editor shows one tile per update with Mojang's official picture, loaded from Mojang's server (never stored in Nox) |
 
 ## What you need to do (Microsoft login)
 New launchers must be approved before they can sign in to Minecraft. Do these once, early, because approval can take days or weeks:
@@ -38,6 +38,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
 5. ✅ **Profiles.** Built (`src-tauri/src/profiles.rs`, saved in `profiles.json`): create, edit (name, version 1.14+, loader), switch and delete profiles. Each has its own folder named by a fixed id, so renaming never moves worlds; deleting moves the folder to the Recycle Bin. "Open game folder" opens the current profile's folder.
 6. ✅ **Fabric + mod search.** Done and tested in the real app: Fabric profiles start with Fabric's newest stable loader (`launcher/fabric.rs`); the Mods panel searches Modrinth for mods that fit the profile's version, installs them plus the mods they need, and removes mods that were only there for others (`mods.rs`, list in `mods/nox-mods.json`).
 7. ✅ **Polish.** Done and tested: settings menu, app icon, Windows installer (`Nox_0.1.0_x64-setup.exe`, about 2 MB). Nox remembers its window's place and size (`tauri-plugin-window-state`). Changing a Fabric profile's version gets its mods again for the new version (`mods_update`); mods with no fitting version are switched off (`.jar.disabled`), not deleted, and retried on the next change.
+8. ✅ **Main screen polish.** Done and tested: Outfit font (bundled, `src/fonts`), bigger logo, faint drifting dust (`src/ambient.ts`). The player stands still with studio lighting and only spins while loading (`src/turntable.ts`); the ring under it fills as the game loads. Signed out, it wears TatsuroTaira's skin, looked up on Mojang's public profile service and cached (`skin.rs`). Profile editor and Mods slide in beside the player: version tiles (one per update, official pictures, pixel-art fallback in `src/tileart.ts`) and mod tiles with Modrinth icons. Design mockups are in `mockups/`.
 
 ## Not planned (on purpose)
 Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.

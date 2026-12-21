@@ -1,5 +1,8 @@
-import { api, type AccountView, type InstalledMod, type Loader, type ModHit, type Profile } from "./api";
+import { api, type AccountView, type InstalledMod, type ModHit, type Profile } from "./api";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
+import { turntable } from "./turntable";
+import { dust } from "./ambient";
+import { family, label, perUpdate, tileArt } from "./tileart";
 
 // ---- state ----------------------------------------------------------------
 
@@ -51,11 +54,11 @@ let searchTimer: number | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const BLANK: Profile = { id: "", name: "", version: "", loader: "Vanilla" };
+const BLANK: Profile = { id: "", name: "", version: "", loader: "Fabric" };
 const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
 const activeMods = () => installed.filter((m) => !m.disabled).length;
 const meta = (p: Profile) =>
-  `${p.version} · ${p.loader}` + (p.loader === "Fabric" && p.id === current().id ? ` · ${activeMods()} mod${activeMods() === 1 ? "" : "s"}` : "");
+  p.version + (p.id === current().id ? ` · ${activeMods()} mod${activeMods() === 1 ? "" : "s"}` : "");
 
 // ---- rendering ------------------------------------------------------------
 
@@ -72,22 +75,30 @@ function renderProfile() {
       <button class="ib icon edit" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
     </div>`,
   ).join("");
-  $("open-mods").hidden = cur.loader !== "Fabric";
-  if (cur.loader !== "Fabric") $("mods").hidden = true;
   $("mods-sub").textContent = `${cur.name} · ${cur.version} · from Modrinth`;
 }
 
-const ICON_BLANK = `<span class="mod-icon"></span>`;
 const fmtDownloads = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M downloads` : n >= 1e3 ? `${Math.round(n / 1e3)}K downloads` : `${n} downloads`;
 
-function modButton(id: string) {
-  const busy = modBusy.has(id);
+/** A mod's tile: its icon blurred as the background, the icon, text and a +/✓ button. */
+function modTile(id: string, title: string, icon: string | null | undefined, lines: string, button: string) {
+  const hue = [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 360;
+  const img = icon ? `src="${esc(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer"` : "";
+  return `<div class="mtile" style="--hue:${hue}">
+    ${icon ? `<img class="mbg" ${img}>` : ""}
+    ${icon ? `<img class="micon" ${img}>` : `<span class="micon">${esc(title.slice(0, 1))}</span>`}
+    <div class="mt"><b>${esc(title)}</b>${lines}</div>
+    ${button}
+  </div>`;
+}
+
+function modButton(id: string, title: string, locked = false) {
   const m = installed.find((x) => x.projectId === id);
-  if (busy) return `<button disabled class="on">${m ? "Removing…" : "Adding…"}</button>`;
-  return m
-    ? `<button data-remove="${esc(id)}" class="on" aria-label="Remove ${esc(m.title)}">Remove</button>`
-    : `<button data-add="${esc(id)}">Add</button>`;
+  if (modBusy.has(id)) return `<button class="madd busy" disabled aria-label="${m ? "Removing" : "Adding"} ${esc(title)}">…</button>`;
+  if (!m) return `<button class="madd" data-add="${esc(id)}" aria-label="Add ${esc(title)}" title="Add">+</button>`;
+  if (locked) return `<button class="madd on" disabled aria-label="${esc(title)} is needed by another mod" title="Needed by another mod">✓</button>`;
+  return `<button class="madd on" data-remove="${esc(id)}" aria-label="Remove ${esc(title)}" title="Remove"><i class="ok">✓</i><i class="x">✕</i></button>`;
 }
 
 function renderMods() {
@@ -98,38 +109,38 @@ function renderMods() {
   const parts: string[] = [];
   if (modError) parts.push(`<div class="mod-error" role="alert">${esc(modError)}</div>`);
   if (own.length) {
-    parts.push(`<div class="mod-head">Installed · ${own.length}</div>`);
-    parts.push(
-      ...own.map(
-        (m) => `<div class="mod">${ICON_BLANK}
-        <div class="mod-text"><div class="name">${esc(m.title)}</div>${
-          m.disabled
-            ? `<div class="sub warn">Switched off · no version for ${esc(current().version)} yet</div>`
-            : `<div class="sub">${m.auto ? `Needed by ${esc(neededBy(m.projectId) || "another mod")}` : `Version ${esc(m.version)}`}</div>`
-        }</div>
-        ${m.auto && neededBy(m.projectId) ? "" : modButton(m.projectId)}
-      </div>`,
-      ),
-    );
+    parts.push(`<div class="mhd">YOUR MODS · ${own.length}</div><div class="mtiles">`);
+    for (const m of own) {
+      const needer = m.auto ? neededBy(m.projectId) : "";
+      const line = m.disabled
+        ? `<span class="warn">Switched off · no version for ${esc(current().version)} yet</span>`
+        : `<span>${m.auto ? `Needed by ${esc(needer || "another mod")}` : `Version ${esc(m.version)}`}</span>`;
+      parts.push(modTile(m.projectId, m.title, m.icon, line, modButton(m.projectId, m.title, m.auto && !!needer)));
+    }
+    parts.push(`</div>`);
   }
   const shown = hits.filter((h) => q || !installed.some((m) => m.projectId === h.projectId));
-  parts.push(`<div class="mod-head">${q ? "Results" : "Popular on Modrinth"}</div>`);
+  parts.push(`<div class="mhd">${q ? "RESULTS" : "POPULAR ON MODRINTH"}</div>`);
   if (searching && !shown.length) parts.push(`<div class="empty">Searching…</div>`);
   else if (!shown.length) parts.push(`<div class="empty">${q ? `No Fabric mods for this version match “${esc(q)}”` : "Nothing to show"}</div>`);
-  parts.push(
-    ...shown.map(
-      (h) => `<div class="mod">${h.icon ? `<img class="mod-icon" src="${esc(h.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ICON_BLANK}
-      <div class="mod-text"><div class="name">${esc(h.title)}</div><div class="sub">${esc(h.description)}</div><div class="sub dim">${fmtDownloads(h.downloads)}</div></div>
-      ${modButton(h.projectId)}
-    </div>`,
-    ),
-  );
+  else
+    parts.push(
+      `<div class="mtiles">${shown
+        .map((h) => modTile(h.projectId, h.title, h.icon, `<span>${esc(h.description)}</span><em>${fmtDownloads(h.downloads)}</em>`, modButton(h.projectId, h.title)))
+        .join("")}</div>`,
+    );
   $("mod-list").innerHTML = parts.join("");
+}
+
+const modsOpen = () => document.body.classList.contains("modding");
+function setModsOpen(open: boolean) {
+  document.body.classList.toggle("modding", open);
+  $("mods").inert = !open;
 }
 
 async function loadInstalled() {
   const cur = current();
-  installed = cur.id && cur.loader === "Fabric" ? await api.installedMods(cur.id).catch(() => []) : [];
+  installed = cur.id ? await api.installedMods(cur.id).catch(() => []) : [];
   renderProfile();
   renderMods();
 }
@@ -137,7 +148,7 @@ async function loadInstalled() {
 function search(delay = 300) {
   window.clearTimeout(searchTimer);
   const cur = current();
-  if (cur.loader !== "Fabric" || $("mods").hidden) return;
+  if (!cur.id || !modsOpen()) return;
   const seq = ++searchSeq;
   searching = true;
   renderMods();
@@ -184,8 +195,10 @@ function renderPlay() {
   $("play-label").textContent = label;
   $("pill-icon").style.display = canPlay() && phase === "idle" ? "" : "none";
   $("fig").setAttribute("aria-label", !canPlay() ? "Sign in to play" : phase === "idle" ? `Play ${cur.name}` : label);
-  document.documentElement.style.setProperty("--deg", `${Math.round(pct * 3.6)}deg`);
+  // The ring under the player fills as the game loads.
+  document.documentElement.style.setProperty("--deg", `${phase === "busy" ? Math.round(pct * 3.6) : 0}deg`);
   document.body.classList.toggle("busy", phase === "busy");
+  turn.setBusy(phase === "busy");
   const s = $("status");
   s.classList.toggle("error", failed && phase === "idle");
   s.textContent = phase === "busy"
@@ -221,12 +234,21 @@ function renderAccount() {
     : "Microsoft sign-in isn't set up yet: Nox still needs its client ID (see MICROSOFT-SETUP.md).";
 }
 
-/** Puts the account's skin (or Nox's default one) on the figure and avatars. */
+/** Signed out, the player wears TatsuroTaira's skin (or Nox's drawn one when offline the first time). */
+let fallbackSkin: Promise<{ skin: string; slim: boolean }> | null = null;
+const signedOutSkin = () =>
+  (fallbackSkin ??= api.defaultSkin().then((s) => s ?? { skin: defaultSkin(), slim: false }));
+
+/** Puts the account's skin (or the signed-out one) on the figure and avatars. */
+let skinSeq = 0;
 async function applySkin() {
-  const url = account?.skin ?? defaultSkin();
+  const seq = ++skinSeq;
+  const { skin: url, slim } = account?.skin ? { skin: account.skin, slim: account.slim } : await signedOutSkin();
   const legacy = (await skinHeight(url)) === 32;
+  if (seq !== skinSeq) return; // a newer account change got here first
   document.documentElement.style.setProperty("--skin", `url("${url}")`);
-  $("rig").innerHTML = buildFigure(account?.slim ?? false, legacy);
+  $("rig").innerHTML = buildFigure(slim, legacy);
+  turn.refresh();
   for (const id of ["avatar-small", "avatar-big"]) $(id).classList.toggle("legacy", legacy);
 }
 
@@ -287,10 +309,6 @@ function closeLogin(cancel = true) {
 
 // ---- profile editor -------------------------------------------------------
 
-function setLoader(l: Loader) {
-  if (editing) editing.loader = l;
-  document.querySelectorAll<HTMLElement>("[data-loader]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.loader === l)));
-}
 
 function confirmMode(on: boolean) {
   $("editor-fields").hidden = on;
@@ -308,7 +326,7 @@ async function openEditor(p: Profile | null) {
   (document.activeElement as HTMLElement | null)?.blur();
   editing = p ? { ...p } : { ...BLANK, version: versions[0] ?? "" };
   const isNew = !p;
-  $("editor-title").textContent = isNew ? "New profile" : "Edit profile";
+  $("editor-title").textContent = isNew ? "NEW PROFILE" : "EDIT PROFILE";
   $("ed-save").textContent = isNew ? "Create" : "Save";
   $("ed-delete").hidden = isNew || profiles.length <= 1;
   $("ed-error").textContent = "";
@@ -323,24 +341,64 @@ async function openEditor(p: Profile | null) {
     }
     if (!editing.version) editing.version = versions[0] ?? "";
   }
-  const list = versions.includes(editing.version) || !editing.version ? versions : [editing.version, ...versions];
-  $("ed-version").innerHTML = list.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
-  $<HTMLSelectElement>("ed-version").value = editing.version;
-  setLoader(editing.loader);
-  $("editor").hidden = false;
+  // One tile per update (its newest release), plus the profile's own version if it's an older patch.
+  let list = perUpdate(versions, editing.version);
+  if (editing.version && !list.includes(editing.version)) list = [editing.version, ...list];
+  $("ed-version").innerHTML = list
+    .map(
+      (v) => `<button type="button" class="vtile" role="radio" data-version="${esc(v)}" style="background-image:${tileBg(v)}">
+        <b>${esc(v)}</b><span>${esc(label(v, v === versions[0]))}</span></button>`,
+    )
+    .join("");
+  setVersion(editing.version);
+  loadTileImages();
+  setModsOpen(false);
+  $("editor-form").inert = false;
+  name.inert = false;
+  document.body.classList.add("editing");
+  $("ed-version").scrollTop = 0;
+  $<HTMLElement>(`[data-version="${CSS.escape(editing.version)}"]`)?.scrollIntoView({ block: "nearest" });
   name.focus();
+  if (!isNew) name.select();
+}
+
+// Each tile shows Mojang's official picture for that release (or for its update),
+// loaded from Mojang's server. Until it arrives, or when offline, a pixel scene shows.
+let versionImages: Promise<Record<string, string>> | null = null;
+const SHADE = "linear-gradient(to top, rgba(7,7,10,.88), rgba(7,7,10,.05) 75%)";
+function tileBg(v: string, images: Record<string, string> = {}) {
+  const official = images[v] ?? images[family(v)];
+  const safe = official && /^https:\/\/launchercontent\.mojang\.com\/[\w./-]+$/.test(official) ? official : "";
+  return `${SHADE},${safe ? `url("${safe}"),` : ""}url(${tileArt(v)})`;
+}
+function loadTileImages() {
+  versionImages ??= api.versionImages();
+  versionImages.then((images) => {
+    if (!Object.keys(images).length) versionImages = null; // offline: try again next time
+    document.querySelectorAll<HTMLElement>("#ed-version [data-version]").forEach((b) => {
+      const v = b.dataset.version!;
+      b.style.backgroundImage = tileBg(v, images);
+      b.classList.toggle("official", !!(images[v] ?? images[family(v)]));
+    });
+  });
+}
+
+function setVersion(v: string) {
+  if (editing) editing.version = v;
+  document.querySelectorAll<HTMLElement>("[data-version]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.version === v)));
 }
 
 function closeEditor() {
   editing = null;
-  $("editor").hidden = true;
+  document.body.classList.remove("editing");
+  $("editor-form").inert = true;
+  $("ed-name").inert = true;
 }
 
 async function saveEditor(e: Event) {
   e.preventDefault();
   if (!editing) return;
   editing.name = $<HTMLInputElement>("ed-name").value.trim();
-  editing.version = $<HTMLSelectElement>("ed-version").value;
   if (!editing.name) {
     $("ed-error").textContent = "Give the profile a name.";
     $("ed-name").focus();
@@ -354,7 +412,7 @@ async function saveEditor(e: Event) {
     closeEditor();
     renderPlay();
     await loadInstalled();
-    if (before && current().loader === "Fabric" && before.version !== current().version && installed.length) await updateMods();
+    if (before && before.version !== current().version && installed.length) await updateMods();
     search(0);
   } catch (err) {
     $("ed-error").textContent = String(err);
@@ -403,6 +461,7 @@ async function deleteEditing() {
 // ---- actions --------------------------------------------------------------
 
 async function play() {
+  if (editing || modsOpen()) return;
   if (!canPlay()) {
     openLogin();
     return;
@@ -492,6 +551,8 @@ function fitScene() {
 
 // ---- wire up --------------------------------------------------------------
 
+const turn = turntable($("rig"));
+dust($<HTMLCanvasElement>("dust"));
 $("fig").addEventListener("click", play);
 $("pill").addEventListener("click", play);
 $("profile-list").addEventListener("click", (e) => {
@@ -510,24 +571,23 @@ $("ed-cancel").addEventListener("click", closeEditor);
 $("ed-delete").addEventListener("click", () => confirmMode(true));
 $("ed-keep").addEventListener("click", () => confirmMode(false));
 $("ed-really-delete").addEventListener("click", deleteEditing);
-document.querySelectorAll<HTMLElement>("[data-loader]").forEach((b) =>
-  b.addEventListener("click", () => setLoader(b.dataset.loader as Loader)),
-);
-$("editor").addEventListener("mousedown", (e) => {
-  if (e.target === $("editor")) closeEditor();
+$("ed-version").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-version]");
+  if (b) setVersion(b.dataset.version!);
 });
 $("open-folder").addEventListener("click", () => {
   (document.activeElement as HTMLElement | null)?.blur();
   if (current().id) api.openProfileFolder(current().id);
 });
 $("open-mods").addEventListener("click", () => {
-  $("mods").hidden = false;
+  if (phase !== "idle" || editing) return;
+  setModsOpen(true);
   (document.activeElement as HTMLElement | null)?.blur();
   $("mod-search").focus();
   search(0);
 });
 $("close-mods").addEventListener("click", () => {
-  $("mods").hidden = true;
+  setModsOpen(false);
   query = "";
   ($("mod-search") as HTMLInputElement).value = "";
   renderMods();
@@ -578,7 +638,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (loginOpen) closeLogin();
   else if (editing) closeEditor();
-  else if (!$("mods").hidden) $("close-mods").click();
+  else if (modsOpen()) $("close-mods").click();
 });
 window.addEventListener("resize", fitScene);
 

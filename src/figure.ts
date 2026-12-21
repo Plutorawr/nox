@@ -50,7 +50,7 @@ function partFaces(p: Part, texH: number): string {
     const [ru, rv, rw, rh] = rect(p, side);
     const kx = fw / rw, ky = fh / rh;
     return (
-      `<i style="left:${-fw / 2}px;top:${-fh / 2}px;width:${fw}px;height:${fh}px;` +
+      `<i data-side="${side}" style="left:${-fw / 2}px;top:${-fh / 2}px;width:${fw}px;height:${fh}px;` +
       `background-size:${64 * kx}px ${texH * ky}px;background-position:${-ru * kx}px ${-rv * ky}px;` +
       `filter:brightness(${LIGHT[side]});transform:translate3d(${x}px,${y}px,${z}px)${rot}"></i>`
     );

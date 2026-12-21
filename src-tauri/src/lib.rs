@@ -2,6 +2,7 @@ mod auth;
 mod launcher;
 mod mods;
 mod profiles;
+mod skin;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -33,6 +34,7 @@ pub fn run() {
             launcher::launch::dev_build,
             profiles::profiles_get,
             profiles::versions_list,
+            profiles::version_images,
             profiles::profile_save,
             profiles::profile_select,
             profiles::profile_delete,
@@ -42,6 +44,7 @@ pub fn run() {
             mods::mod_install,
             mods::mod_remove,
             mods::mods_update,
+            skin::default_skin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nox");

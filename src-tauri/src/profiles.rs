@@ -21,7 +21,7 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub version: String,
-    pub loader: String, // "Vanilla" or "Fabric"
+    pub loader: String, // always "Fabric" (Vanilla was dropped; old profiles are switched over)
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -60,7 +60,14 @@ pub fn get(app: &AppHandle, id: &str) -> Result<Profile> {
 fn read(app: &AppHandle) -> Result<Option<Profiles>> {
     let path = root(app)?.join("profiles.json");
     match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(Some(serde_json::from_str(&text).context("profiles.json is damaged")?)),
+        Ok(text) => {
+            let mut all: Profiles = serde_json::from_str(&text).context("profiles.json is damaged")?;
+            // Nox is Fabric-only now: older Vanilla profiles simply become Fabric ones.
+            for p in &mut all.profiles {
+                p.loader = "Fabric".into();
+            }
+            Ok(Some(all))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }
@@ -99,7 +106,7 @@ fn check(p: &Profile) -> Result<()> {
     if name.is_empty() || name.chars().count() > 32 {
         bail!("Give the profile a name of 1 to 32 characters.");
     }
-    if p.loader != "Vanilla" && p.loader != "Fabric" {
+    if p.loader != "Fabric" {
         bail!("Unknown loader.");
     }
     if p.version.is_empty() || p.version.len() > 32 {
@@ -122,7 +129,7 @@ pub async fn profiles_get(app: AppHandle) -> Result<Profiles, String> {
     // First run: one Survival profile on the newest release.
     let version = releases(&app).await.ok().and_then(|v| v.into_iter().next()).unwrap_or_else(|| FALLBACK_VERSION.into());
     let p = Profiles {
-        profiles: vec![Profile { id: "survival".into(), name: "Survival".into(), version, loader: "Vanilla".into() }],
+        profiles: vec![Profile { id: "survival".into(), name: "Survival".into(), version, loader: "Fabric".into() }],
         selected: "survival".into(),
     };
     let _g = LOCK.lock().unwrap();
@@ -136,6 +143,29 @@ pub async fn profiles_get(app: AppHandle) -> Result<Profiles, String> {
 #[tauri::command]
 pub async fn versions_list(app: AppHandle) -> Result<Vec<String>, String> {
     releases(&app).await.map_err(err)
+}
+
+/// Mojang's official picture for each release, from the feed the official
+/// launcher uses for its patch notes: version → image address. The pictures are
+/// shown straight from Mojang's server; Nox never stores or ships them.
+#[tauri::command]
+pub async fn version_images(app: AppHandle) -> Result<std::collections::HashMap<String, String>, String> {
+    const FEED: &str = "https://launchercontent.mojang.com/v2/javaPatchNotes.json";
+    let c = net::client().map_err(err)?;
+    let cache = root(&app).map_err(err)?.join("versions/javaPatchNotes.json");
+    let feed: Value = net::json_cached(&c, FEED, &cache).await.map_err(err)?;
+    let mut out = std::collections::HashMap::new();
+    for e in feed["entries"].as_array().into_iter().flatten() {
+        let (Some(v), Some(path)) = (e["version"].as_str(), e["image"]["url"].as_str()) else { continue };
+        // Only plain picture paths on Mojang's launcher content server.
+        let ok = path.starts_with("/v2/images/")
+            && !path.contains("..")
+            && path[11..].chars().all(|ch| ch.is_ascii_alphanumeric() || "._-".contains(ch));
+        if ok && e["type"] == "release" {
+            out.insert(v.to_string(), format!("https://launchercontent.mojang.com{path}"));
+        }
+    }
+    Ok(out)
 }
 
 /// Creates (empty id) or updates a profile, selects it, and returns everything.

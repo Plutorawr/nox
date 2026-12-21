@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Nox · mockups round 2</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@400;600;700&family=Outfit:wght@400;500;600;700&family=Unbounded:wght@500;600;700&family=Manrope:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="./round2.css" />
+    <script type="module" src="./round2.ts"></script>
+  </head>
+  <body class="mock">
+    <header class="mhead">
+      <div class="mtitle">Nox mockups · round 2 <span>· your choices on each tab add up</span></div>
+      <nav class="tabs" id="tabs">
+        <button data-tab="0" class="on">1 · Font</button>
+        <button data-tab="1">2 · Background</button>
+        <button data-tab="2">3 · Version tiles</button>
+        <button data-tab="3">4 · Mods</button>
+      </nav>
+      <nav class="opts" id="opts"></nav>
+      <p class="desc" id="desc"></p>
+      <nav class="views" id="views">
+        <span>Show:</span>
+        <button data-view="home">Main screen</button>
+        <button data-view="edit">Edit profile</button>
+        <button data-view="mods">Mods</button>
+        <button id="sim">Pretend to load</button>
+      </nav>
+    </header>
+    <main class="mstage" id="stage"></main>
+  </body>
+</html>

@@ -46,6 +46,14 @@ pub struct InstalledMod {
     /// Its file is renamed to `<filename>.disabled`, which Fabric ignores.
     #[serde(default)]
     pub disabled: bool,
+    /// The mod's icon on Modrinth's image server, if it has one.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// Only icons from Modrinth's own image server are passed to the screen.
+fn modrinth_icon(v: &Value) -> Option<String> {
+    v.as_str().filter(|u| u.starts_with("https://cdn.modrinth.com/")).map(str::to_string)
 }
 
 impl InstalledMod {
@@ -174,6 +182,7 @@ async fn install_one(app: &AppHandle, c: &reqwest::Client, p: &Profile, project:
         auto,
         deps: required.clone(),
         disabled: false,
+        icon: modrinth_icon(&info["icon_url"]),
     });
     for dep in required {
         Box::pin(install_one(app, c, p, &dep, true, list, depth + 1)).await?;
@@ -215,7 +224,7 @@ pub async fn mods_search(app: AppHandle, profile_id: String, query: String) -> R
             project_id: h["project_id"].as_str().unwrap_or_default().to_string(),
             title: h["title"].as_str().unwrap_or_default().to_string(),
             description: h["description"].as_str().unwrap_or_default().to_string(),
-            icon: h["icon_url"].as_str().filter(|u| u.starts_with("https://cdn.modrinth.com/")).map(str::to_string),
+            icon: modrinth_icon(&h["icon_url"]),
             downloads: h["downloads"].as_u64().unwrap_or(0),
         })
         .collect())
