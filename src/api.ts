@@ -30,6 +30,34 @@ export interface MemoryPlan {
   gameGb: number;
 }
 
+export type Loader = "Vanilla" | "Fabric";
+
+export interface Profile {
+  id: string; // fixed; also the folder name. Empty when creating.
+  name: string;
+  version: string;
+  loader: Loader;
+}
+
+export interface Profiles {
+  profiles: Profile[];
+  selected: string;
+}
+
+// Browser preview only.
+const FAKE_PROFILES = "nox.dev.profiles";
+const FAKE_VERSIONS = ["1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.17.1", "1.16.5", "1.15.2", "1.14.4", "1.14"];
+function fakeProfiles(): Profiles {
+  const saved = localStorage.getItem(FAKE_PROFILES);
+  return saved
+    ? JSON.parse(saved)
+    : { profiles: [{ id: "survival", name: "Survival", version: "1.21.4", loader: "Vanilla" }], selected: "survival" };
+}
+function storeFake(p: Profiles): Profiles {
+  localStorage.setItem(FAKE_PROFILES, JSON.stringify(p));
+  return p;
+}
+
 let offLaunch: (() => void)[] = [];
 let fakeExit: (() => void) | null = null;
 
@@ -97,6 +125,48 @@ export const api = {
   async logout(): Promise<void> {
     if (inTauri) return invoke("logout");
     localStorage.removeItem(FAKE_KEY);
+  },
+
+  async profiles(): Promise<Profiles> {
+    if (inTauri) return invoke<Profiles>("profiles_get");
+    return fakeProfiles();
+  },
+
+  async versions(): Promise<string[]> {
+    if (inTauri) return invoke<string[]>("versions_list");
+    return FAKE_VERSIONS;
+  },
+
+  /** Creates (empty id) or updates a profile; it becomes the selected one. */
+  async saveProfile(profile: Profile): Promise<Profiles> {
+    if (inTauri) return invoke<Profiles>("profile_save", { profile });
+    const all = fakeProfiles();
+    const p = { ...profile, name: profile.name.trim() };
+    if (!p.id) {
+      p.id = `p${Date.now().toString(16)}`;
+      all.profiles.push(p);
+    } else all.profiles = all.profiles.map((x) => (x.id === p.id ? p : x));
+    all.selected = p.id;
+    return storeFake(all);
+  },
+
+  async selectProfile(id: string): Promise<void> {
+    if (inTauri) return invoke("profile_select", { id });
+    storeFake({ ...fakeProfiles(), selected: id });
+  },
+
+  /** Removes a profile; its folder goes to the Recycle Bin. */
+  async deleteProfile(id: string): Promise<Profiles> {
+    if (inTauri) return invoke<Profiles>("profile_delete", { id });
+    const all = fakeProfiles();
+    if (all.profiles.length <= 1) throw "Nox needs at least one profile.";
+    all.profiles = all.profiles.filter((p) => p.id !== id);
+    if (all.selected === id) all.selected = all.profiles[0].id;
+    return storeFake(all);
+  },
+
+  async openProfileFolder(id: string): Promise<void> {
+    if (inTauri) return invoke("profile_open_folder", { id });
   },
 
   /** True in development builds, where an offline test player may play (never in releases). */

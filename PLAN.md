@@ -35,7 +35,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
 2. ✅ **Setup.** Tauri project in `nox/`, the picked design built as the real screen (fake data).
 3. 🟡 **Microsoft login.** Code built (`src-tauri/src/auth.rs`); the figure shows your real skin. Azure app done, Mojang form submitted 2026-12-21; waiting for approval to test it live. Sign-in code flow → Xbox → Minecraft token → ownership check → your name and skin. Stays signed in using Windows Credential Manager (Windows' safe password store).
 4. 🟡 **Launch vanilla.** Built (`src-tauri/src/launcher/`): downloads Mojang's Java, the game, libraries and assets (16 at a time, checked by SHA-1), auto memory + G1 flags, starts the game, Stop, hides Nox while playing. Tested: 1.21.4 (Java 21) and 1.16.5 (Java 8) start, Nox hides and comes back when the game closes (offline test player). Signed-in launch waits on Mojang approval. Development builds only (`npm run tauri dev`) can play as offline "NoxTester" when signed out; release builds refuse it (Mojang rule).
-5. **Profiles.** Create, switch, rename and delete profiles, each with its own folder.
+5. 🟡 **Profiles.** Built (`src-tauri/src/profiles.rs`, saved in `profiles.json`): create, edit (name, version 1.14+, loader), switch and delete profiles. Each has its own folder named by a fixed id, so renaming never moves worlds; deleting moves the folder to the Recycle Bin. "Open game folder" opens the current profile's folder.
 6. **Fabric + mod search.** Fabric profiles, Modrinth search, install/remove mods with dependencies.
 7. **Polish.** Settings menu, remember window, app icon, Windows installer.
 

@@ -1,26 +1,10 @@
-// Placeholder data for phase 2. Real profiles, mods and accounts arrive in later phases.
-
-export type Loader = "Vanilla" | "Fabric";
-
-export interface Profile {
-  id: string;
-  name: string;
-  version: string;
-  loader: Loader;
-}
+// Placeholder mod list until phase 6 brings real Modrinth search.
 
 export interface ModInfo {
   id: string;
   name: string;
   desc: string;
 }
-
-export const PROFILES: Profile[] = [
-  { id: "survival", name: "Survival", version: "1.21.4", loader: "Vanilla" },
-  { id: "modded", name: "Modded", version: "1.21.4", loader: "Fabric" },
-  { id: "builds", name: "Creative builds", version: "1.20.1", loader: "Fabric" },
-  { id: "classic", name: "Classic", version: "1.16.5", loader: "Vanilla" },
-];
 
 export const MODS: ModInfo[] = [
   { id: "sodium", name: "Sodium", desc: "Modern renderer, much higher FPS" },

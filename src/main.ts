@@ -1,24 +1,22 @@
-import { api, type AccountView } from "./api";
-import { MODS, PROFILES, type Profile } from "./data";
+import { api, type AccountView, type Loader, type Profile } from "./api";
+import { MODS } from "./data";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 
 // ---- state ----------------------------------------------------------------
-// Profiles and mods are still placeholders (phases 5–6). Fabric profiles start plain
-// Minecraft until phase 6 adds Fabric.
+// Mods are still placeholders (phase 6). Fabric profiles start plain Minecraft until
+// phase 6 adds Fabric.
 
 type Phase = "idle" | "busy" | "running";
 
 interface Saved {
-  profileId: string;
   closeOnLaunch: boolean;
   mods: Record<string, string[]>; // profile id → installed mod ids
 }
 
 const SAVE_KEY = "nox.ui.v1";
 const DEFAULTS: Saved = {
-  profileId: "modded",
   closeOnLaunch: true,
-  mods: { modded: ["sodium", "lithium", "fabric-api", "modmenu"], builds: ["sodium", "fabric-api"] },
+  mods: {},
 };
 
 function load(): Saved {
@@ -32,6 +30,10 @@ const saved = load();
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
 
 let account: AccountView | null = null;
+let profiles: Profile[] = [];
+let selected = "";
+let versions: string[] = [];
+let editing: Profile | null = null; // profile in the editor (id "" = new)
 let loginConfigured = true;
 let loginOpen = false;
 let phase: Phase = "idle";
@@ -45,7 +47,8 @@ let query = "";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const current = (): Profile => PROFILES.find((p) => p.id === saved.profileId) ?? PROFILES[0];
+const BLANK: Profile = { id: "", name: "", version: "", loader: "Vanilla" };
+const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
 const installed = (p: Profile) => saved.mods[p.id] ?? [];
 const meta = (p: Profile) =>
   `${p.version} · ${p.loader}` + (p.loader === "Fabric" ? ` · ${installed(p).length} mods` : "");
@@ -56,11 +59,14 @@ function renderProfile() {
   const cur = current();
   $("cur-name").textContent = cur.name;
   $("cur-meta").textContent = meta(cur);
-  $("profile-list").innerHTML = PROFILES.map(
-    (p) => `<button class="row" data-profile="${p.id}">
-      <span><span class="name">${esc(p.name)}</span><span class="sub">${esc(meta(p))}</span></span>
-      ${p.id === cur.id ? '<svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>' : ""}
-    </button>`,
+  $("profile-list").innerHTML = profiles.map(
+    (p) => `<div class="prow">
+      <button class="row" data-profile="${esc(p.id)}">
+        <span><span class="name">${esc(p.name)}</span><span class="sub">${esc(meta(p))}</span></span>
+        ${p.id === cur.id ? '<svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>' : ""}
+      </button>
+      <button class="ib icon edit" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
+    </div>`,
   ).join("");
   $("open-mods").hidden = cur.loader !== "Fabric";
   if (cur.loader !== "Fabric") $("mods").hidden = true;
@@ -192,6 +198,99 @@ function closeLogin(cancel = true) {
   if (cancel) api.loginCancel();
 }
 
+// ---- profile editor -------------------------------------------------------
+
+function setLoader(l: Loader) {
+  if (editing) editing.loader = l;
+  document.querySelectorAll<HTMLElement>("[data-loader]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.loader === l)));
+}
+
+function confirmMode(on: boolean) {
+  $("editor-fields").hidden = on;
+  $("ed-actions").hidden = on;
+  $("ed-confirm").hidden = !on;
+  $("ed-confirm-actions").hidden = !on;
+  if (on) {
+    $("ed-confirm").innerHTML = `Delete <b>${esc(editing?.name ?? "")}</b>? Its folder, including worlds and settings, goes to the Recycle Bin, so you can still get it back from there.`;
+    $("ed-keep").focus();
+  }
+}
+
+async function openEditor(p: Profile | null) {
+  if (phase !== "idle") return;
+  (document.activeElement as HTMLElement | null)?.blur();
+  editing = p ? { ...p } : { ...BLANK, version: versions[0] ?? "" };
+  const isNew = !p;
+  $("editor-title").textContent = isNew ? "New profile" : "Edit profile";
+  $("ed-save").textContent = isNew ? "Create" : "Save";
+  $("ed-delete").hidden = isNew || profiles.length <= 1;
+  $("ed-error").textContent = "";
+  confirmMode(false);
+  const name = $<HTMLInputElement>("ed-name");
+  name.value = editing.name;
+  if (!versions.length) {
+    try {
+      versions = await api.versions();
+    } catch (e) {
+      $("ed-error").textContent = `Couldn't load the version list: ${e}`;
+    }
+    if (!editing.version) editing.version = versions[0] ?? "";
+  }
+  const list = versions.includes(editing.version) || !editing.version ? versions : [editing.version, ...versions];
+  $("ed-version").innerHTML = list.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+  $<HTMLSelectElement>("ed-version").value = editing.version;
+  setLoader(editing.loader);
+  $("editor").hidden = false;
+  name.focus();
+}
+
+function closeEditor() {
+  editing = null;
+  $("editor").hidden = true;
+}
+
+async function saveEditor(e: Event) {
+  e.preventDefault();
+  if (!editing) return;
+  editing.name = $<HTMLInputElement>("ed-name").value.trim();
+  editing.version = $<HTMLSelectElement>("ed-version").value;
+  if (!editing.name) {
+    $("ed-error").textContent = "Give the profile a name.";
+    $("ed-name").focus();
+    return;
+  }
+  try {
+    const all = await api.saveProfile(editing);
+    profiles = all.profiles;
+    selected = all.selected;
+    closeEditor();
+    renderProfile();
+    renderMods();
+    renderPlay();
+  } catch (err) {
+    $("ed-error").textContent = String(err);
+  }
+}
+
+async function deleteEditing() {
+  if (!editing?.id) return;
+  const id = editing.id;
+  try {
+    const all = await api.deleteProfile(id);
+    profiles = all.profiles;
+    selected = all.selected;
+    delete saved.mods[id];
+    save();
+    closeEditor();
+    renderProfile();
+    renderMods();
+    renderPlay();
+  } catch (err) {
+    confirmMode(false);
+    $("ed-error").textContent = String(err);
+  }
+}
+
 // ---- actions --------------------------------------------------------------
 
 async function play() {
@@ -246,9 +345,10 @@ async function play() {
 }
 
 function pickProfile(id: string) {
-  if (phase === "busy") return;
-  saved.profileId = id;
-  save();
+  if (phase !== "idle") return;
+  selected = id;
+  failed = false;
+  api.selectProfile(id);
   renderProfile();
   renderMods();
   renderPlay();
@@ -290,8 +390,30 @@ function fitScene() {
 $("fig").addEventListener("click", play);
 $("pill").addEventListener("click", play);
 $("profile-list").addEventListener("click", (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-profile]");
+  const t = e.target as HTMLElement;
+  const edit = t.closest<HTMLElement>("[data-edit]");
+  if (edit) {
+    openEditor(profiles.find((p) => p.id === edit.dataset.edit) ?? null);
+    return;
+  }
+  const b = t.closest<HTMLElement>("[data-profile]");
   if (b) pickProfile(b.dataset.profile!);
+});
+$("new-profile").addEventListener("click", () => openEditor(null));
+$("editor-form").addEventListener("submit", saveEditor);
+$("ed-cancel").addEventListener("click", closeEditor);
+$("ed-delete").addEventListener("click", () => confirmMode(true));
+$("ed-keep").addEventListener("click", () => confirmMode(false));
+$("ed-really-delete").addEventListener("click", deleteEditing);
+document.querySelectorAll<HTMLElement>("[data-loader]").forEach((b) =>
+  b.addEventListener("click", () => setLoader(b.dataset.loader as Loader)),
+);
+$("editor").addEventListener("mousedown", (e) => {
+  if (e.target === $("editor")) closeEditor();
+});
+$("open-folder").addEventListener("click", () => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  if (current().id) api.openProfileFolder(current().id);
 });
 $("open-mods").addEventListener("click", () => {
   $("mods").hidden = false;
@@ -346,12 +468,21 @@ $("win-close").addEventListener("click", () => windowAction("close"));
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (loginOpen) closeLogin();
+  else if (editing) closeEditor();
   else if (!$("mods").hidden) $("close-mods").click();
 });
 window.addEventListener("resize", fitScene);
 
 async function start() {
   renderSettings();
+  try {
+    const all = await api.profiles();
+    profiles = all.profiles;
+    selected = all.selected;
+  } catch (e) {
+    failed = true;
+    note = `Couldn't load profiles: ${e}`;
+  }
   renderProfile();
   renderMods();
   fitScene();
