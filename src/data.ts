@@ -32,5 +32,3 @@ export const MODS: ModInfo[] = [
   { id: "continuity", name: "Continuity", desc: "Connected glass and textures" },
   { id: "appleskin", name: "AppleSkin", desc: "Shows food and saturation" },
 ];
-
-export const ACCOUNT = { name: "YourName", detail: "Microsoft account · owns Java Edition" };

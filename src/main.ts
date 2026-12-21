@@ -1,8 +1,9 @@
-import { ACCOUNT, MODS, PROFILES, type Profile } from "./data";
-import { buildFigure } from "./figure";
+import { api, type AccountView } from "./api";
+import { MODS, PROFILES, type Profile } from "./data";
+import { buildFigure, defaultSkin, skinHeight } from "./figure";
 
 // ---- state ----------------------------------------------------------------
-// Phase 2: everything here is placeholder data. Launching is simulated.
+// Profiles and mods are still placeholders (phases 5–6). Launching is simulated (phase 4).
 
 type Phase = "idle" | "busy" | "running";
 
@@ -29,6 +30,9 @@ function load(): Saved {
 const saved = load();
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
 
+let account: AccountView | null = null;
+let loginConfigured = true;
+let loginOpen = false;
 let phase: Phase = "idle";
 let pct = 0;
 let timer: number | undefined;
@@ -78,14 +82,15 @@ function renderMods() {
 
 function renderPlay() {
   const cur = current();
-  const label = phase === "busy" ? `${pct}%` : phase === "running" ? "STOP" : "PLAY";
+  const label = !account ? "SIGN IN" : phase === "busy" ? `${pct}%` : phase === "running" ? "STOP" : "PLAY";
   $("play-label").textContent = label;
-  $("pill-icon").style.display = phase === "idle" ? "" : "none";
-  $("fig").setAttribute("aria-label", phase === "idle" ? `Play ${cur.name}` : label);
+  $("pill-icon").style.display = account && phase === "idle" ? "" : "none";
+  $("fig").setAttribute("aria-label", !account ? "Sign in to play" : phase === "idle" ? `Play ${cur.name}` : label);
   document.documentElement.style.setProperty("--deg", `${Math.round(pct * 3.6)}deg`);
   document.body.classList.toggle("busy", phase === "busy");
-  $("status").textContent =
-    phase === "busy"
+  $("status").textContent = !account
+    ? "SIGN IN WITH MICROSOFT TO PLAY"
+    : phase === "busy"
       ? pct < 25 ? "CHECKING JAVA 21" : pct < 75 ? "DOWNLOADING GAME FILES" : "STARTING MINECRAFT"
       : phase === "running"
         ? `RUNNING · ${cur.name.toUpperCase()} ${cur.version}`
@@ -99,17 +104,88 @@ function renderSettings() {
 }
 
 function renderAccount() {
-  const initial = ACCOUNT.name.charAt(0).toUpperCase();
-  $("avatar-small").textContent = initial;
-  $("avatar-big").textContent = initial;
-  $("account-name").textContent = ACCOUNT.name;
-  $("account-name-2").textContent = ACCOUNT.name;
-  $("account-detail").textContent = ACCOUNT.detail;
+  $("account-name").textContent = account ? account.name : "Sign in";
+  $("account-name-2").textContent = account?.name ?? "";
+  $("account-in").hidden = !account;
+  $("account-out").hidden = !!account;
+  const btn = $<HTMLButtonElement>("sign-in");
+  btn.disabled = !loginConfigured;
+  $("sign-in-note").textContent = loginConfigured
+    ? "Use your Microsoft account. Nox never sees your password."
+    : "Microsoft sign-in isn't set up yet: Nox still needs its client ID (see MICROSOFT-SETUP.md).";
+}
+
+/** Puts the account's skin (or Nox's default one) on the figure and avatars. */
+async function applySkin() {
+  const url = account?.skin ?? defaultSkin();
+  const legacy = (await skinHeight(url)) === 32;
+  document.documentElement.style.setProperty("--skin", `url("${url}")`);
+  $("rig").innerHTML = buildFigure(account?.slim ?? false, legacy);
+  for (const id of ["avatar-small", "avatar-big"]) $(id).classList.toggle("legacy", legacy);
+}
+
+async function setAccount(a: AccountView | null) {
+  account = a;
+  renderAccount();
+  renderPlay();
+  await applySkin();
+}
+
+// ---- sign-in --------------------------------------------------------------
+
+function loginStatus(text: string, error = false) {
+  const s = $("login-status");
+  s.textContent = text;
+  s.classList.toggle("error", error);
+  $("login-retry").hidden = !error;
+}
+
+async function openLogin() {
+  if (!loginConfigured) return;
+  loginOpen = true;
+  (document.activeElement as HTMLElement | null)?.blur();
+  $("login").hidden = false;
+  $("login-code-view").hidden = false;
+  $("login-code").textContent = "· · · ·";
+  loginStatus("Getting a sign-in code…");
+  try {
+    const code = await api.loginStart({
+      step: (t) => {
+        $("login-code-view").hidden = true;
+        loginStatus(`${t}…`);
+      },
+      done: async (a) => {
+        closeLogin(false);
+        await setAccount(a);
+      },
+      failed: (msg) => {
+        $("login-code-view").hidden = true;
+        loginStatus(msg, true);
+      },
+    });
+    if (!loginOpen) return;
+    $("login-code").textContent = code.userCode;
+    $("open-link").dataset.url = code.verificationUri;
+    loginStatus("Waiting for you to enter the code…");
+    $("open-link").focus();
+  } catch (e) {
+    loginStatus(String(e), true);
+  }
+}
+
+function closeLogin(cancel = true) {
+  loginOpen = false;
+  $("login").hidden = true;
+  if (cancel) api.loginCancel();
 }
 
 // ---- actions --------------------------------------------------------------
 
 function play() {
+  if (!account) {
+    openLogin();
+    return;
+  }
   if (phase === "busy") return;
   if (phase === "running") {
     phase = "idle";
@@ -150,10 +226,8 @@ function toggleMod(id: string) {
 
 // ---- window controls (only inside the desktop app) -------------------------
 
-const inTauri = "__TAURI_INTERNALS__" in window;
-
 async function windowAction(action: "minimize" | "close") {
-  if (!inTauri) return;
+  if (!("__TAURI_INTERNALS__" in window)) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const win = getCurrentWindow();
   if (action === "minimize") await win.minimize();
@@ -169,7 +243,6 @@ function fitScene() {
 
 // ---- wire up --------------------------------------------------------------
 
-$("rig").innerHTML = buildFigure();
 $("fig").addEventListener("click", play);
 $("pill").addEventListener("click", play);
 $("profile-list").addEventListener("click", (e) => {
@@ -200,16 +273,49 @@ $("close-toggle").addEventListener("click", () => {
   save();
   renderSettings();
 });
+$("sign-in").addEventListener("click", openLogin);
+$("sign-out").addEventListener("click", async () => {
+  (document.activeElement as HTMLElement | null)?.blur();
+  await api.logout();
+  await setAccount(null);
+});
+$("copy-code").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("login-code").textContent ?? "");
+    $("copy-code").textContent = "Copied";
+    setTimeout(() => ($("copy-code").textContent = "Copy code"), 1500);
+  } catch {
+    /* clipboard blocked: the code can still be selected and copied by hand */
+  }
+});
+$("open-link").addEventListener("click", () => {
+  const url = $("open-link").dataset.url;
+  if (url?.startsWith("https://")) api.openUrl(url);
+});
+$("login-cancel").addEventListener("click", () => closeLogin());
+$("login-retry").addEventListener("click", () => {
+  api.loginCancel();
+  openLogin();
+});
 $("win-min").addEventListener("click", () => windowAction("minimize"));
 $("win-close").addEventListener("click", () => windowAction("close"));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("mods").hidden) $("close-mods").click();
+  if (e.key !== "Escape") return;
+  if (loginOpen) closeLogin();
+  else if (!$("mods").hidden) $("close-mods").click();
 });
 window.addEventListener("resize", fitScene);
 
-renderAccount();
-renderSettings();
-renderProfile();
-renderMods();
-renderPlay();
-fitScene();
+async function start() {
+  renderSettings();
+  renderProfile();
+  renderMods();
+  fitScene();
+  loginConfigured = await api.loginConfigured();
+  await setAccount(await api.account());
+  // Quietly re-check the account online (name or skin may have changed).
+  if (account) {
+    api.refreshAccount().then((a) => { if (a) setAccount(a); }).catch(() => {});
+  }
+}
+start();
