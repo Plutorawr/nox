@@ -31,7 +31,7 @@ New launchers must be approved before they can sign in to Minecraft. Do these on
 Until approval arrives, Nox can still be built and tested; only the final sign-in step will be refused.
 
 ## Phases
-1. ✅ **Mockup.** Picked design D, "Eclipse + player": a spinning 3D player figure you click to play, profile name at the bottom. Canvas: https://claude.ai/artifact/EMuy3ztLAZMRrrU5qCF6kb
+1. ✅ **Mockup.** Picked design D, "Eclipse + player": a spinning 3D player figure you click to play, profile name at the bottom.
 2. ✅ **Setup.** Tauri project in `nox/`, the picked design built as the real screen (fake data).
 3. 🟡 **Microsoft login.** Code built (`src-tauri/src/auth.rs`); the figure shows your real skin. Waiting on your Azure client ID + Mojang approval (see MICROSOFT-SETUP.md) to test it live. Sign-in code flow → Xbox → Minecraft token → ownership check → your name and skin. Stays signed in using Windows Credential Manager (Windows' safe password store).
 4. **Launch vanilla.** Download the game, assets and Java; start Minecraft signed in.
