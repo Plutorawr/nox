@@ -5,7 +5,7 @@
 > - Directory (tenant) ID: `4cd44f43-e106-46bf-9785-63ca5f4c2e4a`
 > - Personal Microsoft accounts only, public client flows on.
 >
-> Still to do: **Part B**, Mojang's approval form.
+> Part B was submitted on 2026-12-21 (contact: the Azure account's email, website: https://github.com/Plutorawr/nox). Mojang reviews weekly and replies by email. Don't submit again: duplicates don't speed it up.
 
 Minecraft only lets **approved** launchers sign players in. You do two things once:
 
