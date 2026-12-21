@@ -44,8 +44,28 @@ export interface Profiles {
   selected: string;
 }
 
+export interface ModHit {
+  projectId: string;
+  title: string;
+  description: string;
+  icon: string | null;
+  downloads: number;
+}
+
+export interface InstalledMod {
+  projectId: string;
+  title: string;
+  version: string;
+  filename: string;
+  auto: boolean; // added because another mod needs it
+  deps: string[];
+}
+
 // Browser preview only.
 const FAKE_PROFILES = "nox.dev.profiles";
+const FAKE_MODS = "nox.dev.mods";
+const fakeMods = (id: string): InstalledMod[] => JSON.parse(localStorage.getItem(`${FAKE_MODS}.${id}`) ?? "[]");
+const storeFakeMods = (id: string, l: InstalledMod[]) => (localStorage.setItem(`${FAKE_MODS}.${id}`, JSON.stringify(l)), l);
 const FAKE_VERSIONS = ["1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.17.1", "1.16.5", "1.15.2", "1.14.4", "1.14"];
 function fakeProfiles(): Profiles {
   const saved = localStorage.getItem(FAKE_PROFILES);
@@ -169,6 +189,47 @@ export const api = {
     if (inTauri) return invoke("profile_open_folder", { id });
   },
 
+  async searchMods(profileId: string, query: string): Promise<ModHit[]> {
+    if (inTauri) return invoke<ModHit[]>("mods_search", { profileId, query });
+    const { MODS } = await import("./data");
+    await new Promise((r) => setTimeout(r, 250));
+    const q = query.trim().toLowerCase();
+    return MODS.filter((m) => !q || `${m.name} ${m.desc}`.toLowerCase().includes(q)).map((m, i) => ({
+      projectId: m.id, title: m.name, description: m.desc, icon: null, downloads: 9_000_000 - i * 700_000,
+    }));
+  },
+
+  async installedMods(profileId: string): Promise<InstalledMod[]> {
+    if (inTauri) return invoke<InstalledMod[]>("mods_installed", { profileId });
+    return fakeMods(profileId);
+  },
+
+  /** Installs a mod and every mod it needs; returns the new installed list. */
+  async installMod(profileId: string, projectId: string): Promise<InstalledMod[]> {
+    if (inTauri) return invoke<InstalledMod[]>("mod_install", { profileId, projectId });
+    const { MODS } = await import("./data");
+    await new Promise((r) => setTimeout(r, 600));
+    const list = fakeMods(profileId);
+    const add = (id: string, auto: boolean, deps: string[]) => {
+      const found = list.find((x) => x.projectId === id);
+      if (found) { if (!auto) found.auto = false; return; }
+      const m = MODS.find((x) => x.id === id);
+      list.push({ projectId: id, title: m?.name ?? id, version: "1.0.0", filename: `${id}.jar`, auto, deps });
+    };
+    const deps = projectId === "iris" ? ["sodium"] : projectId === "modmenu" ? ["fabric-api"] : [];
+    add(projectId, false, deps);
+    deps.forEach((d) => add(d, true, []));
+    return storeFakeMods(profileId, list);
+  },
+
+  async removeMod(profileId: string, projectId: string): Promise<InstalledMod[]> {
+    if (inTauri) return invoke<InstalledMod[]>("mod_remove", { profileId, projectId });
+    let list = fakeMods(profileId).filter((m) => m.projectId !== projectId);
+    const needed = new Set(list.flatMap((m) => m.deps));
+    list = list.filter((m) => !m.auto || needed.has(m.projectId));
+    return storeFakeMods(profileId, list);
+  },
+
   /** True in development builds, where an offline test player may play (never in releases). */
   async devBuild(): Promise<boolean> {
     return inTauri ? invoke<boolean>("dev_build") : false;
@@ -179,7 +240,7 @@ export const api = {
   },
 
   /** Downloads what's needed and starts the game. Resolves once Minecraft is running. */
-  async launch(req: { profileId: string; version: string; offline?: boolean }, on: LaunchEvents): Promise<void> {
+  async launch(req: { profileId: string; offline?: boolean }, on: LaunchEvents): Promise<void> {
     if (inTauri) {
       const { listen } = await import("@tauri-apps/api/event");
       offLaunch.forEach((f) => f());

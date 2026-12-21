@@ -1,4 +1,4 @@
-// Placeholder mod list until phase 6 brings real Modrinth search.
+// Pretend mods for the browser preview only. The desktop app searches Modrinth.
 
 export interface ModInfo {
   id: string;

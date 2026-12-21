@@ -50,6 +50,13 @@ fn new_id() -> String {
     format!("p{ms:x}")
 }
 
+/// One profile by id.
+pub fn get(app: &AppHandle, id: &str) -> Result<Profile> {
+    read(app)?
+        .and_then(|all| all.profiles.into_iter().find(|p| p.id == id))
+        .context("That profile no longer exists.")
+}
+
 fn read(app: &AppHandle) -> Result<Option<Profiles>> {
     let path = root(app)?.join("profiles.json");
     match std::fs::read_to_string(&path) {

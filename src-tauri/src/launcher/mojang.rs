@@ -45,8 +45,9 @@ fn dl(info: &Value, path: PathBuf) -> Option<Download> {
     })
 }
 
-/// Libraries for this version, skipping ones for other systems.
-pub fn libraries(version: &Value, lib_dir: &Path) -> Libraries {
+/// Libraries for this version, skipping ones for other systems and any whose
+/// "group:artifact" is in `skip` (a loader brings its own copy).
+pub fn libraries(version: &Value, lib_dir: &Path, skip: &HashSet<String>) -> Libraries {
     let mut out = Libraries { downloads: vec![], classpath: vec![], natives: vec![] };
     let mut seen = HashSet::new();
     for lib in version["libraries"].as_array().into_iter().flatten() {
@@ -56,6 +57,9 @@ pub fn libraries(version: &Value, lib_dir: &Path) -> Libraries {
         let name = lib["name"].as_str().unwrap_or_default();
         // 32-bit and ARM Windows builds of the native libraries aren't needed on 64-bit Windows.
         if name.ends_with(":natives-windows-x86") || name.ends_with(":natives-windows-arm64") {
+            continue;
+        }
+        if super::fabric::maven(name).is_some_and(|(key, _)| skip.contains(&key)) {
             continue;
         }
         if let Some(art) = lib.pointer("/downloads/artifact") {

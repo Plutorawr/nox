@@ -1,7 +1,7 @@
 //! Putting it together: download what a version needs, then start the game.
 
-use super::{java, mojang, net, system};
-use crate::auth;
+use super::{fabric, java, mojang, net, system};
+use crate::{auth, profiles};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,7 +21,6 @@ pub struct GameState {
 #[serde(rename_all = "camelCase")]
 pub struct LaunchRequest {
     pub profile_id: String,
-    pub version: String,
     /// Development builds only: play as an offline test player.
     #[serde(default)]
     pub offline: bool,
@@ -95,6 +94,8 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     }
     let root = app.path().app_data_dir()?;
     let c = net::client()?;
+    let profile = profiles::get(app, &req.profile_id)?;
+    let use_fabric = profile.loader == "Fabric";
 
     // 1. Who is playing
     emit(app, 1, "Signing in");
@@ -112,9 +113,9 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     let manifest: Value = net::json_cached(&c, mojang::MANIFEST_URL, &root.join("versions/version_manifest_v2.json")).await?;
     let entry = manifest["versions"]
         .as_array()
-        .and_then(|v| v.iter().find(|e| e["id"] == req.version.as_str()))
-        .ok_or_else(|| anyhow!("Minecraft {} doesn't exist", req.version))?;
-    let id = req.version.as_str();
+        .and_then(|v| v.iter().find(|e| e["id"] == profile.version.as_str()))
+        .ok_or_else(|| anyhow!("Minecraft {} doesn't exist", profile.version))?;
+    let id = profile.version.as_str();
     let version_dir = root.join("versions").join(id);
     let version: Value = net::json_cached(&c, entry["url"].as_str().unwrap_or_default(), &version_dir.join(format!("{id}.json"))).await?;
 
@@ -125,9 +126,19 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
 
     // 4. Game files: the game itself, libraries and the logging config
     let lib_dir = root.join("libraries");
-    let libs = mojang::libraries(&version, &lib_dir);
+    let fab = if use_fabric {
+        emit(app, 30, "Getting Fabric");
+        Some(fabric::prepare(&c, &root, id).await?)
+    } else {
+        None
+    };
+    let skip = fab.as_ref().map(|f| f.keys.clone()).unwrap_or_default();
+    let libs = mojang::libraries(&version, &lib_dir, &skip);
     let client_jar = version_dir.join(format!("{id}.jar"));
     let mut files = libs.downloads.clone();
+    if let Some(f) = &fab {
+        files.extend(f.downloads.iter().cloned());
+    }
     files.push(net::Download {
         url: version.pointer("/downloads/client/url").and_then(Value::as_str).ok_or_else(|| anyhow!("no game download"))?.to_string(),
         path: client_jar.clone(),
@@ -176,7 +187,8 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
 
     let game_dir = root.join("profiles").join(&req.profile_id);
     std::fs::create_dir_all(&game_dir)?;
-    let mut classpath: Vec<String> = libs.classpath.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let fabric_cp = fab.as_ref().map(|f| f.classpath.clone()).unwrap_or_default();
+    let mut classpath: Vec<String> = fabric_cp.iter().chain(libs.classpath.iter()).map(|p| p.to_string_lossy().into_owned()).collect();
     classpath.push(client_jar.to_string_lossy().into_owned());
 
     let vars: Vec<(&str, String)> = vec![
@@ -206,7 +218,7 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     if let Some(a) = log_arg {
         args.push(a);
     }
-    let (jvm, game) = if version.get("arguments").is_some() {
+    let (mut jvm, mut game) = if version.get("arguments").is_some() {
         (mojang::arguments(version.pointer("/arguments/jvm")), mojang::arguments(version.pointer("/arguments/game")))
     } else {
         // Very old format: one string of game arguments.
@@ -215,8 +227,14 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
             version["minecraftArguments"].as_str().unwrap_or_default().split_whitespace().map(str::to_string).collect(),
         )
     };
+    let mut main_class = version["mainClass"].as_str().ok_or_else(|| anyhow!("version has no main class"))?.to_string();
+    if let Some(f) = &fab {
+        jvm.extend(f.jvm.iter().cloned());
+        game.extend(f.game.iter().cloned());
+        main_class = f.main_class.clone();
+    }
     args.extend(jvm.iter().map(|a| mojang::fill(a, &vars)));
-    args.push(version["mainClass"].as_str().ok_or_else(|| anyhow!("version has no main class"))?.to_string());
+    args.push(main_class);
     args.extend(game.iter().map(|a| mojang::fill(a, &vars)));
 
     let log_path = game_dir.join("nox-launch.log");
