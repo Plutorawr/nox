@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "mod": "node mod/build.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

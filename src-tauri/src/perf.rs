@@ -16,8 +16,14 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-/// Modrinth name → name shown in Nox. Any without a release for a version are skipped.
-const SPEED_SET: &[(&str, &str)] = &[
+/// Mods that Nox adds by itself: a folder name and a list of Modrinth name → name shown in Nox.
+/// Any without a release for a version are skipped.
+pub struct Pack {
+    pub folder: &'static str,
+    pub mods: &'static [(&'static str, &'static str)],
+}
+
+const SPEED: Pack = Pack { folder: "perf", mods: &[
     ("sodium", "Sodium"),
     ("lithium", "Lithium"),
     ("ferrite-core", "FerriteCore"),
@@ -27,7 +33,7 @@ const SPEED_SET: &[(&str, &str)] = &[
     ("badoptimizations", "BadOptimizations"),
     ("scalablelux", "ScalableLux"),
     ("dynamic-fps", "Dynamic FPS"),
-];
+] };
 const REFRESH_SECS: u64 = 24 * 60 * 60;
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -51,11 +57,11 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn dir(app: &AppHandle, game: &str) -> Result<PathBuf> {
+fn dir(app: &AppHandle, pack: &Pack, game: &str) -> Result<PathBuf> {
     // `game` comes from a saved profile, so make sure it can only be a plain folder name.
     let plain = !game.is_empty() && !game.contains("..") && game.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
     anyhow::ensure!(plain, "unexpected version name");
-    Ok(system::data_dir(app)?.join("perf").join(game))
+    Ok(system::data_dir(app)?.join(pack.folder).join(game))
 }
 
 fn load(path: &Path) -> Option<Set> {
@@ -109,8 +115,8 @@ async fn resolve_one(c: &reqwest::Client, slug: &str, title: &str, game: &str) -
 
 /// The list for a version: today's saved one, else a fresh one from Modrinth,
 /// else (offline) the last saved one.
-async fn resolve(app: &AppHandle, game: &str) -> Result<Set> {
-    let path = dir(app, game)?.join("set.json");
+async fn resolve(app: &AppHandle, pack: &Pack, game: &str) -> Result<Set> {
+    let path = dir(app, pack, game)?.join("set.json");
     let saved = load(&path);
     if let Some(s) = &saved {
         if now().saturating_sub(s.checked) < REFRESH_SECS {
@@ -119,7 +125,7 @@ async fn resolve(app: &AppHandle, game: &str) -> Result<Set> {
     }
     let fresh = async {
         let c = mods::client()?;
-        let found = try_join_all(SPEED_SET.iter().map(|(slug, title)| resolve_one(&c, slug, title, game))).await?;
+        let found = try_join_all(pack.mods.iter().map(|(slug, title)| resolve_one(&c, slug, title, game))).await?;
         let mut items: Vec<Item> = vec![];
         for item in found.into_iter().flatten().flatten() {
             if !items.iter().any(|i| i.project == item.project) {
@@ -142,14 +148,19 @@ fn paths(dir: &Path, set: &Set) -> Vec<PathBuf> {
     set.items.iter().map(|i| dir.join(&i.filename)).collect()
 }
 
-/// Downloads the speed set and returns its files. If the newest list can't be
+/// The speed mods' files for a version.
+pub async fn prepare(app: &AppHandle, game: &str) -> Vec<PathBuf> {
+    prepare_pack(app, &SPEED, game).await
+}
+
+/// Downloads a pack and returns its files. If the newest list can't be
 /// downloaded, the last complete one is used; with neither, the list is empty,
 /// because the game should still start.
-pub async fn prepare(app: &AppHandle, game: &str) -> Vec<PathBuf> {
-    let Ok(dir) = dir(app, game) else { return vec![] };
+pub async fn prepare_pack(app: &AppHandle, pack: &Pack, game: &str) -> Vec<PathBuf> {
+    let Ok(dir) = dir(app, pack, game) else { return vec![] };
     let ready = dir.join("ready.json");
     let fresh = async {
-        let set = resolve(app, game).await?;
+        let set = resolve(app, pack, game).await?;
         let list = set
             .items
             .iter()
@@ -163,7 +174,7 @@ pub async fn prepare(app: &AppHandle, game: &str) -> Vec<PathBuf> {
     match fresh {
         Ok(set) => {
             let keep: HashSet<String> = set.items.iter().map(|i| i.filename.clone()).collect();
-            // Tidy up older copies of the speed mods (only jars, only in Nox's own folder).
+            // Tidy up older copies (only jars, only in Nox's own folder).
             for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 if name.ends_with(".jar") && !keep.contains(&name) {
@@ -179,6 +190,6 @@ pub async fn prepare(app: &AppHandle, game: &str) -> Vec<PathBuf> {
 /// Names of the speed mods a version gets, for the profile editor.
 #[tauri::command]
 pub async fn perf_info(app: AppHandle, version: String) -> Result<Vec<String>, String> {
-    let set = resolve(&app, &version).await.map_err(|e| format!("{e:#}"))?;
-    Ok(SPEED_SET.iter().filter(|(_, t)| set.items.iter().any(|i| i.title == *t)).map(|(_, t)| t.to_string()).collect())
+    let set = resolve(&app, &SPEED, &version).await.map_err(|e| format!("{e:#}"))?;
+    Ok(SPEED.mods.iter().filter(|(_, t)| set.items.iter().any(|i| i.title == *t)).map(|(_, t)| t.to_string()).collect())
 }

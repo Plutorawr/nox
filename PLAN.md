@@ -41,12 +41,12 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
 9. ✅ **Performance.** Done, measured and tested. `src-tauri/src/perf.rs` gets nine speed mods from Modrinth (Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, BadOptimizations, ScalableLux, Dynamic FPS), only finished releases, skipping any a version lacks. Kept in `perf/<version>/`, apart from the player's mods, and refreshed daily. Measured 2026-12-22 on 1.21.11 (i5-1135G7, Iris Xe, 1600x900, view distance 10, standing still, three one-minute runs each): median 158 → 224 FPS, 1% low 80 → 114. Simpler Java flags made no real difference, so the current ones stay. C2ME left out: no measured benefit.
 10. 🟡 **New look, then Nox's in-game mod.**
     - **New look (built 2026-12-23, waiting for a try-out):** a poster-style main screen in Archivo (`src/fonts`). The profile's name fills the background (`src/poster.ts`), lights up while loading, and has pixel clouds drifting through it. The player sways and follows the mouse (`src/idle.ts`). Settings has an Animations switch, on by default whatever Windows says (`src/motion.ts`); everything holds still while Minecraft runs. Mockup: `mockups/look.html`.
-    - **In-game bar (mockup approved, next to build):** `mod/` (Java, 1.21.11), Right Shift opens a bar on the right with a picture tile per module. Categories open on hover: All, Hud, World, Camera, Performance. Mockup: `mockups/panel.html`.
-11. ⬜ **Modules.** Built one category at a time. Visual only, for PvP servers.
-    - **Hud:** crosshair, keystrokes, FPS counter, CPS counter, clean screen
-    - **World:** time of day, weather, fog, sky colour, grading, block outline, hit colour, particles
-    - **Camera:** motion blur, zoom, cinematic, steady view, hurt shake, held item, swing speed
-    - **Performance (ideas, kept only if they measure faster):** auto distance, steady FPS, far details, flat drops, still textures
+    - **In-game bar (built and tested 2026-12-23, waiting for a try-out):** `mod/` (Java, 1.21.11 only). Right Shift opens a bar on the right with a picture tile per module. Categories open on hover: All, Hud, World, Camera, Performance. The launcher adds the mod and Fabric API by itself (`src-tauri/src/ingame.rs`). Choices are kept in `nox-modules.json` and shared by all profiles. Mockup: `mockups/panel.html`.
+11. 🟡 **Modules (built and tested 2026-12-23, waiting for a try-out).** Visual only, for PvP servers. All off at first; switched off, they were 1 of 757 profiler samples.
+    - **Hud:** crosshair, keystrokes, FPS counter, CPS counter, clean screen (H)
+    - **World:** time of day, weather, fog, sky colour, grading, block outline, hit colour, particles. Fog and sky pause while an Iris shader pack is on.
+    - **Camera:** motion blur, zoom (C), cinematic, steady view, hurt shake, held item, swing speed. Motion blur and grading together cost about 11% FPS.
+    - **Performance (FPS in a scene made for each one):** auto distance (view 16: 178 → 235), far details (150 armour stands and a wall of signs: 127 → 215), flat drops (260 dropped stacks: 104 → 152). Dropped after measuring: still textures (no gain) and steady FPS (no better than Minecraft's own limit).
 12. ⬜ **Lunar comparison, release.** Presets were dropped for now; revisit later.
 
 ## Not planned (on purpose)

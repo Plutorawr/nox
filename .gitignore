@@ -25,3 +25,6 @@ dist-ssr
 
 # Build and measuring tools, downloaded locally
 /.tools/
+
+# Built by `npm run mod`
+/src-tauri/resources/

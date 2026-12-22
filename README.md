@@ -11,7 +11,13 @@ A minimal, dark Minecraft: Java Edition launcher for Windows. One screen: your p
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
 ## Run it while developing
-In PowerShell, inside this folder:
+The in-game bar is a small Minecraft mod in `mod/`. Build it once first, and again after changing it (needs a JDK 21 and Gradle unpacked in `.tools/`):
+
+```powershell
+npm run mod
+```
+
+Then, in PowerShell, inside this folder:
 
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
@@ -32,9 +38,10 @@ npm run tauri build
 - `src/poster.ts`: the giant profile name
 - `src/figure.ts`, `src/turntable.ts`, `src/idle.ts`: the 3D player, its lighting and its movement
 - `src/data.ts`: pretend mods for the browser preview
+- `mod/`: the in-game bar and its modules (Java, Minecraft 1.21.11)
 - `src-tauri/`: the Rust side (window, later: login, downloads, launching)
 
 ## Status
-Profiles, Fabric, mods and automatic speed mods work. Microsoft sign-in is built and waiting for Mojang's approval ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). See [PLAN.md](PLAN.md) for what's next.
+Profiles, Fabric, mods, automatic speed mods and the in-game bar (Right Shift, Minecraft 1.21.11) work. Microsoft sign-in is built and waiting for Mojang's approval ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). See [PLAN.md](PLAN.md) for what's next.
 
 In the browser preview (`npm run dev`), sign-in is simulated so the screens can be tried.

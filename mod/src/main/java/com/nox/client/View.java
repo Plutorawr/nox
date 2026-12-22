@@ -1,0 +1,68 @@
+package com.nox.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
+
+import static com.nox.client.Modules.*;
+
+/** Camera modules: zoom, smooth looking and the held item. */
+public final class View {
+	private static float zoom = 1;
+	private static double restX, restY;
+	private static long last = System.nanoTime();
+
+	private View() {}
+
+	/** Once per picture. */
+	public static void frame() {
+		long now = System.nanoTime();
+		float dt = Math.min(0.1f, (now - last) / 1e9f);
+		last = now;
+		float to = ZOOM.on && (Nox.ZOOM.isDown() || Bar.trying(ZOOM)) ? ZOOM_AMOUNT.get() : 1;
+		zoom = ZOOM_EASE.is("Instant") ? to : zoom + (to - zoom) * (1 - (float) Math.exp(-dt * 12));
+		if (Math.abs(zoom - 1) < 0.002f && to == 1) zoom = 1;
+		Speed.frame(dt);
+	}
+
+	public static float fov(float fov) {
+		return zoom == 1 ? fov : (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fov) / 2) / zoom));
+	}
+
+	public static boolean handHidden() {
+		return zoom > 1.6f;
+	}
+
+	/** Changes a mouse movement: slower while zoomed, spread over time with Cinematic. */
+	public static double[] turn(double x, double y, double seconds) {
+		x /= zoom;
+		y /= zoom;
+		if (!CINEMATIC.on) {
+			restX = restY = 0;
+			return new double[] { x, y };
+		}
+		restX += x;
+		restY += y;
+		double part = 1 - Math.exp(-Math.min(seconds, 0.1) * (14 - CINEMATIC_AMOUNT.get() * 0.125));
+		double[] out = { restX * part, restY * part };
+		restX -= out[0];
+		restY -= out[1];
+		return out;
+	}
+
+	/** How far left the held item moves so the bar doesn't cover it. */
+	public static float aside() {
+		return Bar.openness() * 0.52f;
+	}
+
+	static void tryOut(Module m) {
+		var p = Minecraft.getInstance().player;
+		if (p == null) return;
+		if (m == SHAKE) p.hurtTime = p.hurtDuration = 10;
+		// Only the picture of a swing: nothing is sent to the server.
+		if (m == SWING) {
+			p.swinging = true;
+			p.swingTime = -1;
+			p.swingingArm = InteractionHand.MAIN_HAND;
+		}
+	}
+}

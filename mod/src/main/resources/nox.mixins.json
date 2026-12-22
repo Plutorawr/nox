@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "package": "com.nox.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockEntityRenderDispatcherMixin",
+    "ClientLevelDataMixin",
+    "EntityRenderDispatcherMixin",
+    "FogRendererMixin",
+    "GameRendererMixin",
+    "GuiMixin",
+    "ItemEntityRendererMixin",
+    "ItemInHandRendererMixin",
+    "LevelMixin",
+    "LevelRendererMixin",
+    "LivingEntityMixin",
+    "MouseHandlerMixin",
+    "OverlayTextureAccessor",
+    "ParticleEngineMixin",
+    "SingleQuadParticleMixin",
+    "SkyRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,7 +1,7 @@
 //! Putting it together: download what a version needs, then start the game.
 
 use super::{fabric, java, mojang, net, system};
-use crate::{auth, perf, profiles};
+use crate::{auth, ingame, perf, profiles};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -148,6 +148,7 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     } else {
         vec![]
     };
+    let bar = if use_fabric { ingame::prepare(app, id).await } else { vec![] };
     let skip = fab.as_ref().map(|f| f.keys.clone()).unwrap_or_default();
     let libs = mojang::libraries(&version, &lib_dir, &skip);
     let client_jar = version_dir.join(format!("{id}.jar"));
@@ -235,10 +236,14 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     if let Some(a) = log_arg {
         args.push(a);
     }
-    if !speed_mods.is_empty() {
+    if !bar.is_empty() {
+        args.push(ingame::settings_arg(app)?);
+    }
+    let extra_mods: Vec<&PathBuf> = speed_mods.iter().chain(&bar).collect();
+    if !extra_mods.is_empty() {
         // Fabric reads extra mods from a list file: one path per line.
         let list = game_dir.join("nox-speed-mods.txt");
-        std::fs::write(&list, speed_mods.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n"))?;
+        std::fs::write(&list, extra_mods.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n"))?;
         args.push(format!("-Dfabric.addMods=@{}", list.to_string_lossy()));
     }
     let (mut jvm, mut game) = if version.get("arguments").is_some() {

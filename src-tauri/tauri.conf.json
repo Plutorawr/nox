@@ -29,6 +29,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": { "resources/nox-mod.jar": "nox-mod.jar" },
     "shortDescription": "A minimal Minecraft launcher",
     "category": "Game",
     "icon": [

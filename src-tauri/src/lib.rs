@@ -1,4 +1,5 @@
 mod auth;
+mod ingame;
 mod launcher;
 mod mods;
 mod perf;

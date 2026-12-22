@@ -1,0 +1,37 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+version = project.mod_version
+group = 'com.nox'
+base { archivesName = 'nox-mod' }
+tasks.named('remapJar') { archiveVersion = '' }
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings loom.officialMojangMappings() // Mojang's own names, which 26.x uses too
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+	filesMatching('fabric.mod.json') { expand 'version': version }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21 }
+
+// The font's licence has to travel with it.
+jar { from('../src/fonts/LICENSE.md') { rename { 'FONT-LICENSE.md' } } }
+
+// A test helper for development only: `probe` drives the game and saves screenshots. It never ships.
+sourceSets { probe { compileClasspath += main.compileClasspath + main.output; runtimeClasspath += main.runtimeClasspath + main.output } }
+tasks.register('probeJar', Jar) { from sourceSets.probe.output; archiveClassifier = 'probe-dev' }
+tasks.register('remapProbe', net.fabricmc.loom.task.RemapJarTask) {
+	dependsOn probeJar
+	inputFile = probeJar.archiveFile
+	archiveBaseName = 'nox-probe'
+	archiveVersion = ''
+	classpath.from sourceSets.probe.compileClasspath
+}

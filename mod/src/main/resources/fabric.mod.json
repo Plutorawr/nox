@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "nox",
+	"version": "${version}",
+	"name": "Nox",
+	"description": "Nox's in-game bar: looks for clips, HUD and speed modules.",
+	"authors": ["Plutorawr"],
+	"environment": "client",
+	"entrypoints": { "client": ["com.nox.client.Nox"] },
+	"mixins": ["nox.mixins.json"],
+	"depends": { "fabricloader": ">=0.18.0", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+}
