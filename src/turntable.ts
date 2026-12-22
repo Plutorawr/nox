@@ -1,6 +1,6 @@
-// Poses and lights the 3D player. It stands still at a slight angle and only
-// spins while the game loads, then eases back. A fixed "studio" light from the
-// upper left shades each face by how much it faces that light.
+// Poses and lights the 3D player. It stands at a slight angle and turns to face
+// you while the game loads and runs. A fixed "studio" light from the upper left
+// shades each face by how much it faces that light.
 
 type Vec = [number, number, number];
 const NORMALS: Record<string, Vec> = {
@@ -13,20 +13,20 @@ const LIGHT: Vec = (() => {
 })();
 const REST = -28; // resting angle, degrees
 const TILT = -10;
-const BUSY_SPEED = 80; // degrees per second while loading
 
 export interface Turntable {
   /** Call after the figure's faces were rebuilt (new skin). */
   refresh(): void;
-  setBusy(busy: boolean): void;
+  /** Turns the player to face the viewer, or back to its resting angle. */
+  face(on: boolean): void;
 }
 
-export function turntable(rig: HTMLElement): Turntable {
+/** `still` says when the player must turn at once instead of smoothly. */
+export function turntable(rig: HTMLElement, still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches): Turntable {
   let faces: { el: HTMLElement; n: Vec }[] = [];
   let ry = REST;
-  let busy = false;
+  let facing = false;
   let dirty = true;
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   function draw() {
     rig.style.transform = `rotateX(${TILT}deg) rotateY(${ry.toFixed(2)}deg)`;
@@ -47,15 +47,10 @@ export function turntable(rig: HTMLElement): Turntable {
   function frame(now: number) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (busy && !still.matches) {
-      ry += BUSY_SPEED * dt;
-      dirty = true;
-    } else if (ry !== REST) {
-      // Ease forward to the resting angle (never spin backwards).
-      const target = REST + Math.ceil((ry - REST) / 360) * 360;
-      const step = Math.max(BUSY_SPEED * 0.4, (target - ry) * 2.5) * dt;
-      ry = Math.min(target, ry + step);
-      if (ry === target) ry = REST;
+    const target = facing ? 0 : REST;
+    if (ry !== target) {
+      ry += (target - ry) * (still() ? 1 : 1 - Math.exp(-dt * 4.5));
+      if (Math.abs(target - ry) < 0.05) ry = target;
       dirty = true;
     }
     if (dirty) {
@@ -71,8 +66,8 @@ export function turntable(rig: HTMLElement): Turntable {
       faces = [...rig.querySelectorAll<HTMLElement>("i[data-side]")].map((el) => ({ el, n: NORMALS[el.dataset.side!] }));
       dirty = true;
     },
-    setBusy(b) {
-      busy = b;
+    face(on) {
+      facing = on;
     },
   };
 }

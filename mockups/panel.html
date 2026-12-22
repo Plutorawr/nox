@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nox in-game panel (mockup)</title>
+  <link rel="stylesheet" href="./panel.css" />
+</head>
+<body>
+  <div id="game">
+    <canvas id="view"></canvas>
+    <canvas id="hand" width="16" height="16"></canvas>
+    <canvas id="fx"></canvas>
+    <div id="tint"></div>
+  </div>
+
+  <div id="hud">
+    <canvas id="cross" width="80" height="80"></canvas>
+    <div id="vanilla"><div class="hearts"></div><div class="hotbar"></div></div>
+    <div class="drag" id="w-fps"><span>0 FPS</span></div>
+    <div class="drag" id="w-cps"><span>0 CPS</span></div>
+    <div class="drag" id="w-keys">
+      <i></i><b data-k="KeyW">W</b><i></i>
+      <b data-k="KeyA">A</b><b data-k="KeyS">S</b><b data-k="KeyD">D</b>
+      <b class="space" data-k="Space"><u></u></b>
+      <span class="mouse"><b data-k="M0">LMB</b><b data-k="M2">RMB</b></span>
+    </div>
+  </div>
+
+  <button id="open" type="button">Right Shift <span>opens Nox</span></button>
+
+  <aside id="panel" aria-label="Nox">
+    <div class="top"><nav id="tabs" role="tablist"></nav><button id="close" type="button" aria-label="Close">&#10005;</button></div>
+    <div id="mods"></div>
+  </aside>
+  <script type="module" src="./panel.ts"></script>
+</body>
+</html>

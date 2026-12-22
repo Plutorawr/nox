@@ -3,11 +3,10 @@
 A hyper-minimal Minecraft: Java Edition launcher. Dark and sleek, no bloat.
 
 ## The idea
-- **One screen.** Opening Nox shows a single dark screen with a big **Play** button and the selected profile. That's it.
+- **One screen.** Opening Nox shows the selected profile's name in giant letters, your player and a big **Play** button. That's it.
+- **Profiles** are listed bottom right: click one to switch, or make a new one. **Edit** and **Mods** next to Play open beside the player.
 - **Everything else lives in hover menus:**
-  - **Profiles** (hover the profile name): switch, create, rename, delete.
-  - **Mods** (inside a profile's menu, Fabric profiles only): a small Modrinth search to add or remove mods.
-  - **Settings** (hover the gear): memory, close-on-launch, open game folder.
+  - **Settings**: memory, hide while playing, animations, open game folder.
   - **Account** (hover your head/skin): Microsoft sign-in and sign-out.
 - **No bloat:** no news feed, no ads, no store, no telemetry, no background service. The app should be about 5 MB.
 
@@ -40,9 +39,15 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
 7. ✅ **Polish.** Done and tested: settings menu, app icon, Windows installer (`Nox_0.1.0_x64-setup.exe`, about 2 MB). Nox remembers its window's place and size (`tauri-plugin-window-state`). Changing a Fabric profile's version gets its mods again for the new version (`mods_update`); mods with no fitting version are switched off (`.jar.disabled`), not deleted, and retried on the next change.
 8. ✅ **Main screen polish.** Done and tested: Outfit font (bundled, `src/fonts`), bigger logo, faint drifting dust (`src/ambient.ts`). The player stands still with studio lighting and only spins while loading (`src/turntable.ts`); the ring under it fills as the game loads. Signed out, it wears TatsuroTaira's skin, looked up on Mojang's public profile service and cached (`skin.rs`). Profile editor and Mods slide in beside the player: version tiles (one per update, official pictures, pixel-art fallback in `src/tileart.ts`) and mod tiles with Modrinth icons. Design mockups are in `mockups/`.
 9. ✅ **Performance.** Done, measured and tested. `src-tauri/src/perf.rs` gets nine speed mods from Modrinth (Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, BadOptimizations, ScalableLux, Dynamic FPS), only finished releases, skipping any a version lacks. Kept in `perf/<version>/`, apart from the player's mods, and refreshed daily. Measured 2026-12-22 on 1.21.11 (i5-1135G7, Iris Xe, 1600x900, view distance 10, standing still, three one-minute runs each): median 158 → 224 FPS, 1% low 80 → 114. Simpler Java flags made no real difference, so the current ones stay. C2ME left out: no measured benefit.
-10. 🟡 **Nox's in-game mod and side panel.** Mockup first, then `mod/` (Java, 1.21.11), Right Shift opens it.
-11. ⬜ **Clip modules.** World look, Camera, Hand and combat, HUD. Visual only, for PvP servers.
-12. ⬜ **Presets, Lunar comparison, release.**
+10. 🟡 **New look, then Nox's in-game mod.**
+    - **New look (built 2026-12-23, waiting for a try-out):** a poster-style main screen in Archivo (`src/fonts`). The profile's name fills the background (`src/poster.ts`), lights up while loading, and has pixel clouds drifting through it. The player sways and follows the mouse (`src/idle.ts`). Settings has an Animations switch, on by default whatever Windows says (`src/motion.ts`); everything holds still while Minecraft runs. Mockup: `mockups/look.html`.
+    - **In-game bar (mockup approved, next to build):** `mod/` (Java, 1.21.11), Right Shift opens a bar on the right with a picture tile per module. Categories open on hover: All, Hud, World, Camera, Performance. Mockup: `mockups/panel.html`.
+11. ⬜ **Modules.** Built one category at a time. Visual only, for PvP servers.
+    - **Hud:** crosshair, keystrokes, FPS counter, CPS counter, clean screen
+    - **World:** time of day, weather, fog, sky colour, grading, block outline, hit colour, particles
+    - **Camera:** motion blur, zoom, cinematic, steady view, hurt shake, held item, swing speed
+    - **Performance (ideas, kept only if they measure faster):** auto distance, steady FPS, far details, flat drops, still textures
+12. ⬜ **Lunar comparison, release.** Presets were dropped for now; revisit later.
 
 ## Not planned (on purpose)
 Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.

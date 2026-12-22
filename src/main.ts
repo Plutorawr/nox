@@ -2,6 +2,9 @@ import { api, type AccountView, type InstalledMod, type ModHit, type Profile } f
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 import { turntable } from "./turntable";
 import { dust } from "./ambient";
+import { idle } from "./idle";
+import { motion } from "./motion";
+import { poster } from "./poster";
 import { family, label, perUpdate, tileArt } from "./tileart";
 
 // ---- state ----------------------------------------------------------------
@@ -10,11 +13,13 @@ type Phase = "idle" | "busy" | "running";
 
 interface Saved {
   closeOnLaunch: boolean;
+  animations: boolean;
 }
 
 const SAVE_KEY = "nox.ui.v1";
 const DEFAULTS: Saved = {
   closeOnLaunch: true,
+  animations: true,
 };
 
 function load(): Saved {
@@ -57,25 +62,35 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const BLANK: Profile = { id: "", name: "", version: "", loader: "Fabric", performance: true };
 const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
 const activeMods = () => installed.filter((m) => !m.disabled).length;
-const meta = (p: Profile) =>
-  p.version + (p.id === current().id ? ` · ${activeMods()} mod${activeMods() === 1 ? "" : "s"}` : "");
+const modCount = (n: number) => (n ? `${n} mod${n === 1 ? "" : "s"}` : "no mods");
+/** A text button that rolls up to a lavender copy of itself. */
+const roll = (text: string, attrs: string) => `<button class="roll" ${attrs}><span data-t="${esc(text)}">${esc(text)}</span></button>`;
 
 // ---- rendering ------------------------------------------------------------
 
 function renderProfile() {
   const cur = current();
-  $("cur-name").textContent = cur.name;
-  $("cur-meta").textContent = meta(cur);
-  $("profile-list").innerHTML = profiles.map(
-    (p) => `<div class="prow">
-      <button class="row" data-profile="${esc(p.id)}">
-        <span><span class="name">${esc(p.name)}</span><span class="sub">${esc(meta(p))}</span></span>
-        ${p.id === cur.id ? '<svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>' : ""}
-      </button>
-      <button class="ib icon edit" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
-    </div>`,
-  ).join("");
-  $("mods-sub").textContent = `${cur.name} · ${cur.version} · from Modrinth`;
+  if (cur.name) word.set(cur.name);
+  const short = (n: string) => (n.length > 20 ? `${n.slice(0, 19).trimEnd()}…` : n);
+  // Profiles that share a name also show their version, so they can be told apart.
+  const title = (p: Profile) => short(p.name) + (profiles.some((o) => o.id !== p.id && o.name === p.name) ? ` ${p.version}` : "");
+  $("profile-list").innerHTML = profiles.filter((p) => p.id !== cur.id).map((p) => roll(title(p), `data-profile="${esc(p.id)}" aria-label="${esc(`${p.name}, ${p.version}`)}"`)).join("");
+  $("mods-sub").textContent = `${cur.name}, ${cur.version}`;
+  renderMeta();
+}
+
+/** The line above Edit and Mods: what's going on, or the version and mods. */
+function renderMeta() {
+  const cur = current();
+  $("cur-meta").textContent = !cur.id
+    ? ""
+    : phase === "busy"
+      ? note
+      : phase === "running"
+        ? `Playing ${cur.version}`
+        : updatingMods
+          ? `Updating mods for ${cur.version}`
+          : `${cur.version}, ${modCount(activeMods())}${offlineTest() ? ", test player" : ""}`;
 }
 
 const fmtDownloads = (n: number) =>
@@ -109,18 +124,18 @@ function renderMods() {
   const parts: string[] = [];
   if (modError) parts.push(`<div class="mod-error" role="alert">${esc(modError)}</div>`);
   if (own.length) {
-    parts.push(`<div class="mhd">YOUR MODS · ${own.length}</div><div class="mtiles">`);
+    parts.push(`<div class="mhd">Your mods</div><div class="mtiles">`);
     for (const m of own) {
       const needer = m.auto ? neededBy(m.projectId) : "";
       const line = m.disabled
-        ? `<span class="warn">Switched off · no version for ${esc(current().version)} yet</span>`
+        ? `<span class="warn">Switched off, no version for ${esc(current().version)} yet</span>`
         : `<span>${m.auto ? `Needed by ${esc(needer || "another mod")}` : `Version ${esc(m.version)}`}</span>`;
       parts.push(modTile(m.projectId, m.title, m.icon, line, modButton(m.projectId, m.title, m.auto && !!needer)));
     }
     parts.push(`</div>`);
   }
   const shown = hits.filter((h) => q || !installed.some((m) => m.projectId === h.projectId));
-  parts.push(`<div class="mhd">${q ? "RESULTS" : "POPULAR ON MODRINTH"}</div>`);
+  parts.push(`<div class="mhd">${q ? "Results" : "Popular on Modrinth"}</div>`);
   if (searching && !shown.length) parts.push(`<div class="empty">Searching…</div>`);
   else if (!shown.length) parts.push(`<div class="empty">${q ? `No Fabric mods for this version match “${esc(q)}”` : "Nothing to show"}</div>`);
   else
@@ -136,6 +151,7 @@ const modsOpen = () => document.body.classList.contains("modding");
 function setModsOpen(open: boolean) {
   document.body.classList.toggle("modding", open);
   $("mods").inert = !open;
+  $("foot").inert = $("others").inert = open;
 }
 
 async function loadInstalled() {
@@ -190,30 +206,17 @@ const offlineTest = () => !account && devBuild;
 const canPlay = () => !!account || devBuild;
 
 function renderPlay() {
-  const cur = current();
-  const label = !canPlay() ? "SIGN IN" : phase === "busy" ? `${pct}%` : phase === "running" ? "STOP" : offlineTest() ? "TEST" : "PLAY";
-  $("play-label").textContent = label;
-  $("pill-icon").style.display = canPlay() && phase === "idle" ? "" : "none";
-  $("fig").setAttribute("aria-label", !canPlay() ? "Sign in to play" : phase === "idle" ? `Play ${cur.name}` : label);
-  // The ring under the player fills as the game loads.
-  document.documentElement.style.setProperty("--deg", `${phase === "busy" ? Math.round(pct * 3.6) : 0}deg`);
-  document.body.classList.toggle("busy", phase === "busy");
-  turn.setBusy(phase === "busy");
+  $("play-label").textContent = !canPlay() ? "Sign in" : phase === "busy" ? `${pct}%` : phase === "running" ? "Stop" : "Play";
+  // The name fills as the game loads.
+  word.fill(phase === "busy" ? pct : 100);
+  turn.face(phase !== "idle");
+  life.watch(phase !== "idle");
+  motion.asleep = phase === "running";
+  document.body.classList.toggle("asleep", motion.asleep);
   const s = $("status");
   s.classList.toggle("error", failed && phase === "idle");
-  s.textContent = phase === "busy"
-    ? note.toUpperCase()
-    : phase === "running"
-      ? `RUNNING · ${cur.name.toUpperCase()} ${cur.version}`
-      : updatingMods
-        ? `UPDATING MODS FOR ${cur.version}…`
-      : failed || notice
-        ? failed ? note : notice
-        : !canPlay()
-          ? "SIGN IN WITH MICROSOFT TO PLAY"
-          : offlineTest()
-            ? "DEV BUILD · OFFLINE TEST PLAYER · NOT IN RELEASES"
-            : "READY · CLICK YOUR PLAYER TO PLAY";
+  s.textContent = phase !== "idle" || updatingMods ? "" : failed ? note : notice;
+  renderMeta();
 }
 
 /** True while profiles can't be changed; tells the player why in the status line. */
@@ -221,16 +224,19 @@ let busyTimer = 0;
 function isBusy(): boolean {
   if (phase === "idle" && !updatingMods) return false;
   $("status").textContent =
-    phase === "running" ? "CLOSE MINECRAFT TO CHANGE PROFILES" : phase === "busy" ? "WAIT UNTIL MINECRAFT HAS STARTED" : "WAIT UNTIL THE MODS ARE UPDATED";
+    phase === "running" ? "Close Minecraft first." : phase === "busy" ? "Wait until Minecraft has started." : "Wait until the mods are updated.";
   clearTimeout(busyTimer);
   busyTimer = window.setTimeout(renderPlay, 4000);
   return true;
 }
 
 function renderSettings() {
-  const t = $("close-toggle");
-  t.textContent = saved.closeOnLaunch ? "On" : "Off";
-  t.setAttribute("aria-pressed", String(saved.closeOnLaunch));
+  for (const [id, on] of [["close-toggle", saved.closeOnLaunch], ["motion-toggle", saved.animations]] as const) {
+    $(id).textContent = on ? "On" : "Off";
+    $(id).setAttribute("aria-pressed", String(on));
+  }
+  motion.on = saved.animations;
+  document.body.classList.toggle("still", !motion.on);
 }
 
 function renderAccount() {
@@ -259,6 +265,7 @@ async function applySkin() {
   if (seq !== skinSeq) return; // a newer account change got here first
   document.documentElement.style.setProperty("--skin", `url("${url}")`);
   $("rig").innerHTML = buildFigure(slim, legacy);
+  life.rejoin();
   turn.refresh();
   for (const id of ["avatar-small", "avatar-big"]) $(id).classList.toggle("legacy", legacy);
 }
@@ -337,7 +344,7 @@ async function openEditor(p: Profile | null) {
   (document.activeElement as HTMLElement | null)?.blur();
   editing = p ? { ...p } : { ...BLANK, version: versions[0] ?? "" };
   const isNew = !p;
-  $("editor-title").textContent = isNew ? "NEW PROFILE" : "EDIT PROFILE";
+  $("editor-title").textContent = isNew ? "New profile" : "Edit profile";
   $("ed-save").textContent = isNew ? "Create" : "Save";
   $("ed-delete").hidden = isNew || profiles.length <= 1;
   $("ed-error").textContent = "";
@@ -368,6 +375,7 @@ async function openEditor(p: Profile | null) {
   $("editor-form").inert = false;
   name.inert = false;
   document.body.classList.add("editing");
+  $("foot").inert = $("others").inert = true;
   $("ed-version").scrollTop = 0;
   $<HTMLElement>(`[data-version="${CSS.escape(editing.version)}"]`)?.scrollIntoView({ block: "nearest" });
   name.focus();
@@ -401,19 +409,18 @@ function setPerformance(on: boolean) {
   $("ed-perf").textContent = on ? "On" : "Off";
 }
 
-/** Lists which speed mods the chosen version gets. */
+/** Says so when the chosen version has few speed mods or none. */
 let perfSeq = 0;
 function loadPerfInfo(v: string) {
   const seq = ++perfSeq;
   const show = (text: string) => seq === perfSeq && ($("ed-perf-list").textContent = text);
-  show("Speed mods picked for this version");
+  show("");
   // Wait a moment, so clicking through the tiles doesn't ask Modrinth for each one.
   setTimeout(() => {
     if (seq !== perfSeq || !v) return;
     api.perfInfo(v).then(
-      (names) =>
-        show(!names.length ? `No speed mods exist for ${v}` : names.includes("Sodium") ? `${names.length} speed mods: ${names.join(", ")}` : `Only ${names.join(", ")} for ${v}, so expect little gain`),
-      () => show("Couldn't reach Modrinth to list the speed mods"),
+      (names) => show(!names.length ? `No speed mods exist for ${v}` : names.includes("Sodium") ? "" : `Few speed mods exist for ${v}, so expect little gain`),
+      () => {},
     );
   }, 350);
 }
@@ -429,6 +436,7 @@ function closeEditor() {
   document.body.classList.remove("editing");
   $("editor-form").inert = true;
   $("ed-name").inert = true;
+  $("foot").inert = $("others").inert = false;
 }
 
 async function saveEditor(e: Event) {
@@ -555,6 +563,7 @@ async function play() {
 
 function pickProfile(id: string) {
   if (id === selected || isBusy()) return;
+  (document.activeElement as HTMLElement | null)?.blur();
   selected = id;
   failed = false;
   notice = "";
@@ -582,30 +591,28 @@ async function windowAction(action: "minimize" | "close" | "hide" | "show") {
   } else await win.close();
 }
 
-// Shrink the scene to fit small windows.
-function fitScene() {
-  const stage = document.querySelector<HTMLElement>(".stage")!;
-  const s = Math.min(1, stage.clientHeight / 540, stage.clientWidth / 420);
-  $("scene").style.setProperty("--s", String(Math.max(0.5, s)));
+// Sizes the player and the buttons to the window; styles.css uses these numbers.
+function fitWindow() {
+  const u = Math.min(window.innerWidth / 1200, window.innerHeight / 760);
+  document.documentElement.style.setProperty("--u", u.toFixed(3));
+  document.documentElement.style.setProperty("--k", Math.max(0.85, Math.min(1.5, u)).toFixed(3));
+  word.fit();
 }
 
 // ---- wire up --------------------------------------------------------------
 
-const turn = turntable($("rig"));
+const word = poster($("word"));
+const turn = turntable($("rig"), () => !motion.on);
+const life = idle($("rig"), $("word"));
 dust($<HTMLCanvasElement>("dust"));
 $("fig").addEventListener("click", play);
-$("pill").addEventListener("click", play);
+$("play").addEventListener("click", play);
 $("profile-list").addEventListener("click", (e) => {
-  const t = e.target as HTMLElement;
-  const edit = t.closest<HTMLElement>("[data-edit]");
-  if (edit) {
-    openEditor(profiles.find((p) => p.id === edit.dataset.edit) ?? null);
-    return;
-  }
-  const b = t.closest<HTMLElement>("[data-profile]");
+  const b = (e.target as HTMLElement).closest<HTMLElement>("[data-profile]");
   if (b) pickProfile(b.dataset.profile!);
 });
 $("new-profile").addEventListener("click", () => openEditor(null));
+$("edit-profile").addEventListener("click", () => current().id && openEditor(current()));
 $("editor-form").addEventListener("submit", saveEditor);
 $("ed-cancel").addEventListener("click", closeEditor);
 $("ed-delete").addEventListener("click", () => confirmMode(true));
@@ -621,7 +628,7 @@ $("open-folder").addEventListener("click", () => {
   if (current().id) api.openProfileFolder(current().id);
 });
 $("open-mods").addEventListener("click", () => {
-  if (phase !== "idle" || editing) return;
+  if (editing || !current().id || isBusy()) return;
   setModsOpen(true);
   (document.activeElement as HTMLElement | null)?.blur();
   $("mod-search").focus();
@@ -646,6 +653,11 @@ $("mod-list").addEventListener("click", (e) => {
 });
 $("close-toggle").addEventListener("click", () => {
   saved.closeOnLaunch = !saved.closeOnLaunch;
+  save();
+  renderSettings();
+});
+$("motion-toggle").addEventListener("click", () => {
+  saved.animations = !saved.animations;
   save();
   renderSettings();
 });
@@ -681,10 +693,12 @@ document.addEventListener("keydown", (e) => {
   else if (editing) closeEditor();
   else if (modsOpen()) $("close-mods").click();
 });
-window.addEventListener("resize", fitScene);
+window.addEventListener("resize", fitWindow);
+document.fonts.load("900 40px Archivo").then(fitWindow); // the name's size depends on the font
 
 async function start() {
   renderSettings();
+  fitWindow();
   try {
     const all = await api.profiles();
     profiles = all.profiles;
@@ -695,10 +709,9 @@ async function start() {
   }
   renderProfile();
   loadInstalled();
-  fitScene();
   loginConfigured = await api.loginConfigured();
   devBuild = await api.devBuild();
-  api.memoryPlan().then((m) => ($("memory").textContent = `Auto · ${m.gameGb} GB`));
+  api.memoryPlan().then((m) => ($("memory").textContent = `Auto, ${m.gameGb} GB`));
   await setAccount(await api.account());
   // Quietly re-check the account online (name or skin may have changed).
   if (account) {

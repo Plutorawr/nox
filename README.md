@@ -29,8 +29,9 @@ npm run tauri build
 ## Where things are
 - `index.html`, `src/styles.css`: the one screen and its hover menus
 - `src/main.ts`: what the buttons do
-- `src/figure.ts`: the 3D player figure
-- `src/data.ts`: placeholder profiles, mods and account (replaced in later phases)
+- `src/poster.ts`: the giant profile name
+- `src/figure.ts`, `src/turntable.ts`, `src/idle.ts`: the 3D player, its lighting and its movement
+- `src/data.ts`: pretend mods for the browser preview
 - `src-tauri/`: the Rust side (window, later: login, downloads, launching)
 
 ## Status

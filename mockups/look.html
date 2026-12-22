@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nox, new look</title>
+  <link rel="stylesheet" href="./look.css" />
+</head>
+<body>
+  <div id="pick">
+    <nav id="screens" aria-label="Screen"></nav>
+    <button id="motion" type="button"></button>
+  </div>
+  <div id="fit"><div id="win">
+    <div id="word" aria-hidden="true"><span class="dim"></span><span class="lit"></span></div>
+    <canvas id="dust" width="1200" height="760"></canvas>
+    <div id="ring"></div>
+    <button id="fig" aria-label="Play"><div class="rig" id="rig"></div></button>
+    <div class="head"><span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#b9b4ff" stroke-width="1.8"/><circle cx="10" cy="7" r="5" fill="#07070a"/></svg>Nox</span><span class="sp"></span><button class="acct"><span class="face"></span>TatsuroTaira</button><button class="roll"><span data-t="Settings">Settings</span></button><button class="win" aria-label="Minimize">&#8211;</button><button class="win" aria-label="Close">&#10005;</button></div>
+    <div id="ui"></div>
+    <iframe id="ingame" title="In-game bar" hidden></iframe>
+  </div></div>
+  <script type="module" src="./look.ts"></script>
+</body>
+</html>

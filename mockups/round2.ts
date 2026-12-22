@@ -285,7 +285,7 @@ function simulate() {
   const fr = $("frame");
   const start = performance.now();
   cancelAnimationFrame(loadTimer);
-  turnRef?.setBusy(true);
+  turnRef?.face(true);
   const step = () => {
     const p = Math.min(1, (performance.now() - start) / 6000);
     fr.style.setProperty("--deg", `${p * 360}deg`);
@@ -296,7 +296,7 @@ function simulate() {
     else setTimeout(() => {
       fr.classList.remove("loading"); fr.style.setProperty("--deg", "0deg");
       $("plabel").textContent = "PLAY"; $("mstat").textContent = "READY · CLICK YOUR PLAYER TO PLAY";
-      turnRef?.setBusy(false);
+      turnRef?.face(false);
     }, 1200);
   };
   step();
