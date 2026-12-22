@@ -34,6 +34,6 @@ npm run tauri build
 - `src-tauri/`: the Rust side (window, later: login, downloads, launching)
 
 ## Status
-Phase 3 of 7: Microsoft sign-in is built but needs the app's client ID and Mojang's approval first ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). Profiles and mods are placeholders; launching is pretend. See [PLAN.md](PLAN.md).
+Profiles, Fabric, mods and automatic speed mods work. Microsoft sign-in is built and waiting for Mojang's approval ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). See [PLAN.md](PLAN.md) for what's next.
 
 In the browser preview (`npm run dev`), sign-in is simulated so the screens can be tried.

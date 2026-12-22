@@ -17,7 +17,7 @@ static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CLIENT: Mutex<Option<reqwest::Client>> = Mutex::new(None);
 
 /// Modrinth asks every app to identify itself.
-fn client() -> Result<reqwest::Client> {
+pub fn client() -> Result<reqwest::Client> {
     let mut slot = CLIENT.lock().unwrap();
     if let Some(c) = slot.as_ref() {
         return Ok(c.clone());
@@ -111,7 +111,7 @@ fn fabric_profile(app: &AppHandle, id: &str) -> Result<Profile> {
 }
 
 /// A file name Modrinth gave us, kept to a plain name inside the mods folder.
-fn safe_filename(name: &str) -> Result<String> {
+pub fn safe_filename(name: &str) -> Result<String> {
     let ok = !name.is_empty()
         && name.len() <= 200
         && name.ends_with(".jar")
@@ -126,7 +126,7 @@ async fn get_json(c: &reqwest::Client, url: &str, query: &[(&str, String)]) -> R
 }
 
 /// The newest file of a project that fits this game version, preferring full releases.
-async fn best_version(c: &reqwest::Client, project: &str, game: &str) -> Result<Option<Value>> {
+pub async fn best_version(c: &reqwest::Client, project: &str, game: &str) -> Result<Option<Value>> {
     let versions = get_json(
         c,
         &format!("{API}/project/{project}/version"),

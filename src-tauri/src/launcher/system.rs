@@ -1,6 +1,26 @@
 //! What the PC has, and the memory and Java settings Nox picks from it.
 
+use anyhow::Result;
 use serde::Serialize;
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
+
+/// Nox's data folder, by its real location. Windows can show one folder under
+/// two names (a moved AppData, or a program started by a Store-style app), and
+/// Fabric on Java 25 refuses to start when it sees both.
+pub fn data_dir(app: &AppHandle) -> Result<PathBuf> {
+    let dir = app.path().app_data_dir()?;
+    if let Ok(real) = std::fs::canonicalize(&dir) {
+        // Drop Windows' long-path prefix, which Java doesn't accept everywhere.
+        if let Some(plain) = real.to_string_lossy().strip_prefix(r"\\?\").filter(|p| !p.starts_with("UNC")) {
+            let plain = PathBuf::from(plain);
+            if plain.join("profiles.json").is_file() {
+                return Ok(plain);
+            }
+        }
+    }
+    Ok(dir)
+}
 
 /// Installed memory in MB (0 if it can't be read).
 pub fn total_memory_mb() -> u64 {

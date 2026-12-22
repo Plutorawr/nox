@@ -54,7 +54,7 @@ let searchTimer: number | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const BLANK: Profile = { id: "", name: "", version: "", loader: "Fabric" };
+const BLANK: Profile = { id: "", name: "", version: "", loader: "Fabric", performance: true };
 const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
 const activeMods = () => installed.filter((m) => !m.disabled).length;
 const meta = (p: Profile) =>
@@ -216,6 +216,17 @@ function renderPlay() {
             : "READY · CLICK YOUR PLAYER TO PLAY";
 }
 
+/** True while profiles can't be changed; tells the player why in the status line. */
+let busyTimer = 0;
+function isBusy(): boolean {
+  if (phase === "idle" && !updatingMods) return false;
+  $("status").textContent =
+    phase === "running" ? "CLOSE MINECRAFT TO CHANGE PROFILES" : phase === "busy" ? "WAIT UNTIL MINECRAFT HAS STARTED" : "WAIT UNTIL THE MODS ARE UPDATED";
+  clearTimeout(busyTimer);
+  busyTimer = window.setTimeout(renderPlay, 4000);
+  return true;
+}
+
 function renderSettings() {
   const t = $("close-toggle");
   t.textContent = saved.closeOnLaunch ? "On" : "Off";
@@ -322,7 +333,7 @@ function confirmMode(on: boolean) {
 }
 
 async function openEditor(p: Profile | null) {
-  if (phase !== "idle" || updatingMods) return;
+  if (isBusy()) return;
   (document.activeElement as HTMLElement | null)?.blur();
   editing = p ? { ...p } : { ...BLANK, version: versions[0] ?? "" };
   const isNew = !p;
@@ -351,6 +362,7 @@ async function openEditor(p: Profile | null) {
     )
     .join("");
   setVersion(editing.version);
+  setPerformance(editing.performance);
   loadTileImages();
   setModsOpen(false);
   $("editor-form").inert = false;
@@ -383,8 +395,32 @@ function loadTileImages() {
   });
 }
 
+function setPerformance(on: boolean) {
+  if (editing) editing.performance = on;
+  $("ed-perf").setAttribute("aria-pressed", String(on));
+  $("ed-perf").textContent = on ? "On" : "Off";
+}
+
+/** Lists which speed mods the chosen version gets. */
+let perfSeq = 0;
+function loadPerfInfo(v: string) {
+  const seq = ++perfSeq;
+  const show = (text: string) => seq === perfSeq && ($("ed-perf-list").textContent = text);
+  show("Speed mods picked for this version");
+  // Wait a moment, so clicking through the tiles doesn't ask Modrinth for each one.
+  setTimeout(() => {
+    if (seq !== perfSeq || !v) return;
+    api.perfInfo(v).then(
+      (names) =>
+        show(!names.length ? `No speed mods exist for ${v}` : names.includes("Sodium") ? `${names.length} speed mods: ${names.join(", ")}` : `Only ${names.join(", ")} for ${v}, so expect little gain`),
+      () => show("Couldn't reach Modrinth to list the speed mods"),
+    );
+  }, 350);
+}
+
 function setVersion(v: string) {
   if (editing) editing.version = v;
+  loadPerfInfo(v);
   document.querySelectorAll<HTMLElement>("[data-version]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.version === v)));
 }
 
@@ -475,6 +511,7 @@ async function play() {
   }
   const cur = current();
   phase = "busy";
+  let startedAt = 0;
   pct = 0;
   failed = false;
   note = "Getting ready";
@@ -493,13 +530,16 @@ async function play() {
           phase = "idle";
           pct = 0;
           failed = code !== 0 && code !== null && !stopping;
-          note = failed ? `Minecraft closed with an error (code ${code}). Details: nox-launch.log in the profile folder.` : "";
+          note = failed ? `Minecraft closed with an error (code ${code}). ${
+            cur.performance && startedAt && Date.now() - startedAt < 90_000 ? "If it keeps happening, turn off Performance in the profile's settings. " : ""
+          }Details: nox-launch.log in the profile folder.` : "";
           stopping = false;
           renderPlay();
           if (saved.closeOnLaunch) windowAction("show");
         },
       },
     );
+    startedAt = Date.now();
     phase = "running";
     pct = 100;
     renderPlay();
@@ -514,7 +554,7 @@ async function play() {
 }
 
 function pickProfile(id: string) {
-  if (phase !== "idle" || updatingMods) return;
+  if (id === selected || isBusy()) return;
   selected = id;
   failed = false;
   notice = "";
@@ -571,6 +611,7 @@ $("ed-cancel").addEventListener("click", closeEditor);
 $("ed-delete").addEventListener("click", () => confirmMode(true));
 $("ed-keep").addEventListener("click", () => confirmMode(false));
 $("ed-really-delete").addEventListener("click", deleteEditing);
+$("ed-perf").addEventListener("click", () => editing && setPerformance(!editing.performance));
 $("ed-version").addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLElement>("[data-version]");
   if (b) setVersion(b.dataset.version!);

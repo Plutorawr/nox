@@ -1,7 +1,7 @@
 //! Putting it together: download what a version needs, then start the game.
 
 use super::{fabric, java, mojang, net, system};
-use crate::{auth, profiles};
+use crate::{auth, perf, profiles};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -81,6 +81,16 @@ fn extract_natives(jars: &[PathBuf], dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Good first settings for a brand-new profile. A profile that already has
+/// settings is left alone.
+fn starter_options(game_dir: &Path) -> Result<()> {
+    let path = game_dir.join("options.txt");
+    if !path.exists() {
+        std::fs::write(path, "renderDistance:10\nenableVsync:false\n")?;
+    }
+    Ok(())
+}
+
 fn offline_uuid(name: &str) -> String {
     net::sha1_hex(format!("OfflinePlayer:{name}").as_bytes())[..32].to_string()
 }
@@ -92,7 +102,7 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     if req.offline && !cfg!(debug_assertions) {
         bail!("Playing without signing in isn't available.");
     }
-    let root = app.path().app_data_dir()?;
+    let root = system::data_dir(app)?;
     let c = net::client()?;
     let profile = profiles::get(app, &req.profile_id)?;
     let use_fabric = profile.loader == "Fabric";
@@ -131,6 +141,12 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
         Some(fabric::prepare(&c, &root, id).await?)
     } else {
         None
+    };
+    let speed_mods = if use_fabric && profile.performance {
+        emit(app, 30, "Getting speed mods");
+        perf::prepare(app, id).await
+    } else {
+        vec![]
     };
     let skip = fab.as_ref().map(|f| f.keys.clone()).unwrap_or_default();
     let libs = mojang::libraries(&version, &lib_dir, &skip);
@@ -187,6 +203,7 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
 
     let game_dir = root.join("profiles").join(&req.profile_id);
     std::fs::create_dir_all(&game_dir)?;
+    starter_options(&game_dir)?;
     let fabric_cp = fab.as_ref().map(|f| f.classpath.clone()).unwrap_or_default();
     let mut classpath: Vec<String> = fabric_cp.iter().chain(libs.classpath.iter()).map(|p| p.to_string_lossy().into_owned()).collect();
     classpath.push(client_jar.to_string_lossy().into_owned());
@@ -217,6 +234,12 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
     let mut args = system::jvm_flags(system::memory_plan().game_gb);
     if let Some(a) = log_arg {
         args.push(a);
+    }
+    if !speed_mods.is_empty() {
+        // Fabric reads extra mods from a list file: one path per line.
+        let list = game_dir.join("nox-speed-mods.txt");
+        std::fs::write(&list, speed_mods.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n"))?;
+        args.push(format!("-Dfabric.addMods=@{}", list.to_string_lossy()));
     }
     let (mut jvm, mut game) = if version.get("arguments").is_some() {
         (mojang::arguments(version.pointer("/arguments/jvm")), mojang::arguments(version.pointer("/arguments/game")))

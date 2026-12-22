@@ -20,7 +20,7 @@ A hyper-minimal Minecraft: Java Edition launcher. Dark and sleek, no bloat.
 | Loaders | Fabric only (Vanilla was dropped 2026-12-21; old Vanilla profiles become Fabric) |
 | Mods | Built-in Modrinth search for Fabric profiles; installs required dependencies (e.g. Fabric API) automatically |
 | Java | Downloaded automatically (Mojang's own Java builds) |
-| Performance | Automatic and invisible: sensible memory and Java flags picked for your PC, no tuning screens |
+| Performance | Automatic: memory, Java flags and speed mods picked for your PC and version. One on/off switch per profile, no tuning screens |
 | Versions | Release versions that Fabric supports (1.14+); snapshots off. The editor shows one tile per update with Mojang's official picture, loaded from Mojang's server (never stored in Nox) |
 
 ## What you need to do (Microsoft login)
@@ -39,6 +39,10 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
 6. ✅ **Fabric + mod search.** Done and tested in the real app: Fabric profiles start with Fabric's newest stable loader (`launcher/fabric.rs`); the Mods panel searches Modrinth for mods that fit the profile's version, installs them plus the mods they need, and removes mods that were only there for others (`mods.rs`, list in `mods/nox-mods.json`).
 7. ✅ **Polish.** Done and tested: settings menu, app icon, Windows installer (`Nox_0.1.0_x64-setup.exe`, about 2 MB). Nox remembers its window's place and size (`tauri-plugin-window-state`). Changing a Fabric profile's version gets its mods again for the new version (`mods_update`); mods with no fitting version are switched off (`.jar.disabled`), not deleted, and retried on the next change.
 8. ✅ **Main screen polish.** Done and tested: Outfit font (bundled, `src/fonts`), bigger logo, faint drifting dust (`src/ambient.ts`). The player stands still with studio lighting and only spins while loading (`src/turntable.ts`); the ring under it fills as the game loads. Signed out, it wears TatsuroTaira's skin, looked up on Mojang's public profile service and cached (`skin.rs`). Profile editor and Mods slide in beside the player: version tiles (one per update, official pictures, pixel-art fallback in `src/tileart.ts`) and mod tiles with Modrinth icons. Design mockups are in `mockups/`.
+9. ✅ **Performance.** Done, measured and tested. `src-tauri/src/perf.rs` gets nine speed mods from Modrinth (Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast, More Culling, BadOptimizations, ScalableLux, Dynamic FPS), only finished releases, skipping any a version lacks. Kept in `perf/<version>/`, apart from the player's mods, and refreshed daily. Measured 2026-12-22 on 1.21.11 (i5-1135G7, Iris Xe, 1600x900, view distance 10, standing still, three one-minute runs each): median 158 → 224 FPS, 1% low 80 → 114. Simpler Java flags made no real difference, so the current ones stay. C2ME left out: no measured benefit.
+10. 🟡 **Nox's in-game mod and side panel.** Mockup first, then `mod/` (Java, 1.21.11), Right Shift opens it.
+11. ⬜ **Clip modules.** World look, Camera, Hand and combat, HUD. Visual only, for PvP servers.
+12. ⬜ **Presets, Lunar comparison, release.**
 
 ## Not planned (on purpose)
 Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.

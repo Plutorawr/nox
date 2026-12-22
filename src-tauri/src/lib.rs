@@ -1,6 +1,7 @@
 mod auth;
 mod launcher;
 mod mods;
+mod perf;
 mod profiles;
 mod skin;
 
@@ -45,6 +46,7 @@ pub fn run() {
             mods::mod_remove,
             mods::mods_update,
             skin::default_skin,
+            perf::perf_info,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nox");

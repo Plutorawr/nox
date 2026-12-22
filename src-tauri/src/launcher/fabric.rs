@@ -44,7 +44,7 @@ pub async fn prepare(c: &reqwest::Client, root: &Path, game: &str) -> Result<Fab
         .find(|e| e.pointer("/loader/stable").and_then(Value::as_bool) == Some(true))
         .or_else(|| list.first());
     let Some(loader_version) = pick.and_then(|e| e.pointer("/loader/version")).and_then(Value::as_str) else {
-        bail!("Fabric doesn't support Minecraft {game} yet. Pick another version or switch this profile to Vanilla.");
+        bail!("Fabric doesn't support Minecraft {game} yet. Pick another version for this profile.");
     };
     let profile: Value = net::json_cached(
         c,

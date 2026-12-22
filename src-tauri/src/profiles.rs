@@ -22,6 +22,13 @@ pub struct Profile {
     pub name: String,
     pub version: String,
     pub loader: String, // always "Fabric" (Vanilla was dropped; old profiles are switched over)
+    /// Adds Nox's speed mods (see `perf.rs`). On unless the player turned it off.
+    #[serde(default = "yes")]
+    pub performance: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -129,7 +136,7 @@ pub async fn profiles_get(app: AppHandle) -> Result<Profiles, String> {
     // First run: one Survival profile on the newest release.
     let version = releases(&app).await.ok().and_then(|v| v.into_iter().next()).unwrap_or_else(|| FALLBACK_VERSION.into());
     let p = Profiles {
-        profiles: vec![Profile { id: "survival".into(), name: "Survival".into(), version, loader: "Fabric".into() }],
+        profiles: vec![Profile { id: "survival".into(), name: "Survival".into(), version, loader: "Fabric".into(), performance: true }],
         selected: "survival".into(),
     };
     let _g = LOCK.lock().unwrap();

@@ -57,9 +57,11 @@ async fn fetch_one(c: &reqwest::Client, d: &Download) -> Result<()> {
                     if let Some(parent) = d.path.parent() {
                         tokio::fs::create_dir_all(parent).await?;
                     }
-                    let part = d.path.with_extension("part");
-                    tokio::fs::write(&part, &bytes).await?;
-                    tokio::fs::rename(&part, &d.path).await?;
+                    // Added after the full name: java.exe and java.dll must not share one.
+                    let mut part = d.path.clone().into_os_string();
+                    part.push(".part");
+                    tokio::fs::write(&part, &bytes).await.with_context(|| format!("couldn't save {}", d.path.display()))?;
+                    tokio::fs::rename(&part, &d.path).await.with_context(|| format!("couldn't save {}", d.path.display()))?;
                     return Ok(());
                 }
                 Err(e) => last_err = e.into(),
@@ -72,7 +74,9 @@ async fn fetch_one(c: &reqwest::Client, d: &Download) -> Result<()> {
 
 /// Downloads every missing file. `progress(done, total)` is called as files finish.
 pub async fn fetch_all(c: &reqwest::Client, list: Vec<Download>, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<()> {
-    let todo: Vec<Download> = list.into_iter().filter(|d| !already_have(d)).collect();
+    // The same file can be listed twice; fetch it once.
+    let mut seen = std::collections::HashSet::new();
+    let todo: Vec<Download> = list.into_iter().filter(|d| !already_have(d) && seen.insert(d.path.clone())).collect();
     let total = todo.len();
     progress(0, total);
     if total == 0 {

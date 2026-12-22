@@ -37,6 +37,7 @@ export interface Profile {
   name: string;
   version: string;
   loader: Loader;
+  performance: boolean; // adds Nox's speed mods
 }
 
 export interface Profiles {
@@ -78,7 +79,7 @@ function fakeProfiles(): Profiles {
   const saved = localStorage.getItem(FAKE_PROFILES);
   return saved
     ? JSON.parse(saved)
-    : { profiles: [{ id: "survival", name: "Survival", version: "1.21.4", loader: "Fabric" }], selected: "survival" };
+    : { profiles: [{ id: "survival", name: "Survival", version: "1.21.4", loader: "Fabric", performance: true }], selected: "survival" };
 }
 function storeFake(p: Profiles): Profiles {
   localStorage.setItem(FAKE_PROFILES, JSON.stringify(p));
@@ -190,6 +191,13 @@ export const api = {
     } else all.profiles = all.profiles.map((x) => (x.id === p.id ? p : x));
     all.selected = p.id;
     return storeFake(all);
+  },
+
+  /** Names of the speed mods the Performance switch adds for a version. */
+  async perfInfo(version: string): Promise<string[]> {
+    if (inTauri) return invoke<string[]>("perf_info", { version });
+    await new Promise((r) => setTimeout(r, 300));
+    return /^1\.1[45](\.|$)/.test(version) ? ["Dynamic FPS"] : ["Sodium", "Lithium", "FerriteCore", "Entity Culling", "ImmediatelyFast", "More Culling", "BadOptimizations", "ScalableLux", "Dynamic FPS"];
   },
 
   async selectProfile(id: string): Promise<void> {
