@@ -1,7 +1,7 @@
 // Small life-like movement: the player's arms sway, its head follows the mouse,
 // and the big name shifts slightly for depth. While the game loads, the player
 // looks straight out of the screen at you.
-import { motion, moving } from "./motion";
+import { always, motion, moving } from "./motion";
 
 const LEVEL = 10; // the player is seen from slightly above; this lifts its eyes to meet yours
 
@@ -22,11 +22,8 @@ export function idle(rig: HTMLElement, word: HTMLElement) {
   });
 
   const pose = (el: HTMLElement | null, t: string) => el && (el.style.transform = t);
-  let last = performance.now(), rested = false;
-  function frame(now: number) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  let rested = false;
+  function frame(now: number, dt: number) {
     if (!moving()) {
       if (rested || motion.on) return; // asleep or hidden: hold this pose
       rested = true; // animations are off: take a neutral pose once, then do nothing
@@ -53,7 +50,7 @@ export function idle(rig: HTMLElement, word: HTMLElement) {
     pose(armR, `rotateZ(${(-a).toFixed(2)}deg) rotateX(${(-b).toFixed(2)}deg)`);
     word.style.translate = `${shift.x.toFixed(1)}px ${shift.y.toFixed(1)}px`;
   }
-  requestAnimationFrame(frame);
+  always(frame);
 
   return {
     /** Look at the viewer instead of the mouse. */

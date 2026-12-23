@@ -43,7 +43,14 @@ export function turntable(rig: HTMLElement, still = () => window.matchMedia("(pr
     }
   }
 
-  let last = performance.now();
+  // Only runs while there is something to turn or redraw.
+  let last = 0, awake = false;
+  function wake() {
+    if (awake) return;
+    awake = true;
+    last = performance.now();
+    requestAnimationFrame(frame);
+  }
   function frame(now: number) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -57,17 +64,19 @@ export function turntable(rig: HTMLElement, still = () => window.matchMedia("(pr
       draw();
       dirty = false;
     }
-    requestAnimationFrame(frame);
+    if (ry !== target) requestAnimationFrame(frame);
+    else awake = false;
   }
-  requestAnimationFrame(frame);
 
   return {
     refresh() {
       faces = [...rig.querySelectorAll<HTMLElement>("i[data-side]")].map((el) => ({ el, n: NORMALS[el.dataset.side!] }));
       dirty = true;
+      wake();
     },
     face(on) {
       facing = on;
+      wake();
     },
   };
 }

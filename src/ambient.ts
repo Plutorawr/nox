@@ -1,5 +1,5 @@
 // Small square specks of dust drifting slowly upward behind everything.
-import { moving } from "./motion";
+import { always, moving } from "./motion";
 
 interface Speck { x: number; y: number; depth: number; wobble: number }
 
@@ -26,12 +26,7 @@ export function dust(canvas: HTMLCanvasElement) {
     }
   }
 
-  let last = performance.now();
-  function frame(now: number) {
-    requestAnimationFrame(frame);
-    if (now - last < 33) return; // 30 times a second is plenty for dust
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  function frame(now: number, dt: number) {
     if (!moving()) return;
     const t = now / 1000;
     for (const s of specks) {
@@ -47,5 +42,5 @@ export function dust(canvas: HTMLCanvasElement) {
 
   resize();
   window.addEventListener("resize", resize);
-  requestAnimationFrame(frame);
+  always(frame);
 }

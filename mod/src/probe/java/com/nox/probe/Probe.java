@@ -40,7 +40,48 @@ public class Probe implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(net.minecraft.resources.Identifier.fromNamespaceAndPath("nox-probe", "frames"), (g, t) -> {
 			if (measuring > 0) frames.add(System.nanoTime());
+			if (WATCH) frame();
 		});
+		if (WATCH) watch();
+	}
+
+	/** -Dnox.probe.watch=true: writes down what the game thread was doing during every frame over 40 ms. */
+	private static final boolean WATCH = Boolean.getBoolean("nox.probe.watch");
+	private volatile long last;
+	private volatile Thread game;
+	private final java.util.concurrent.ConcurrentLinkedQueue<String> seen = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+	private void frame() {
+		long now = System.nanoTime(), ms = (now - last) / 1000000;
+		game = Thread.currentThread();
+		if (last > 0 && ms > 40) {
+			String at = java.time.Instant.now() + " " + ms + "ms";
+			var stacks = new java.util.ArrayList<>(seen);
+			Thread.ofVirtual().start(() -> log("SLOW " + at + "\n" + String.join("\n", stacks)));
+		}
+		seen.clear();
+		last = now;
+	}
+
+	private void watch() {
+		Thread t = new Thread(() -> {
+			while (true) {
+				try {
+					Thread.sleep(8);
+				} catch (InterruptedException e) {
+					return;
+				}
+				long late = (System.nanoTime() - last) / 1000000;
+				if (game == null || late < 25 || seen.size() > 12) continue;
+				StringBuilder b = new StringBuilder("  +" + late + " " + game.getState());
+				int n = 0;
+				for (var e : game.getStackTrace()) if (n++ < 14) b.append(" < ").append(e.getClassName().replaceAll(".*\\.", "")).append('.').append(e.getMethodName()).append(':').append(e.getLineNumber());
+				seen.add(b.toString());
+			}
+		}, "nox-probe-watch");
+		t.setDaemon(true);
+		t.setPriority(Thread.MAX_PRIORITY);
+		t.start();
 	}
 
 	private void log(String s) {
@@ -53,7 +94,7 @@ public class Probe implements ClientModInitializer {
 
 	private void tick(Minecraft mc) {
 		if (mc.level == null) {
-			if (!opened && mc.screen instanceof TitleScreen) {
+			if (!opened && !WATCH && mc.screen instanceof TitleScreen) {
 				opened = true;
 				if (mc.getLevelSource().levelExists("probe")) mc.createWorldOpenFlows().openWorld("probe", () -> {});
 				else mc.createWorldOpenFlows().createFreshLevel("probe", new LevelSettings("probe", GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures()), WorldDataConfiguration.DEFAULT), new WorldOptions(4242, true, false), WorldPresets::createNormalWorldDimensions, mc.screen);

@@ -18,7 +18,8 @@
     "OverlayTextureAccessor",
     "ParticleEngineMixin",
     "SingleQuadParticleMixin",
-    "SkyRendererMixin"
+    "SkyRendererMixin",
+    "SoundEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 0
