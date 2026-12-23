@@ -24,6 +24,12 @@ public final class Module {
 		return this;
 	}
 
+	/** On from the start, until the player switches it off. */
+	Module standard() {
+		on = true;
+		return this;
+	}
+
 	Module at(float x, float y) {
 		this.x = x;
 		this.y = y;

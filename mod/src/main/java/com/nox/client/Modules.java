@@ -85,6 +85,10 @@ public final class Modules {
 	public static final Range FAR_DISTANCE = range("dist", "Hide beyond", 8, 64, 4, 32, "%.0f blocks");
 	public static final Module FAR_DETAILS = new Module("far", "Far details", FAR_DISTANCE);
 	public static final Module FLAT_DROPS = new Module("flat", "Flat drops");
+	public static final Range FLAT_DISTANCE = range("dist", "Flat beyond", 8, 64, 4, 16, "%.0f blocks");
+	public static final Module FLAT_ITEMS = new Module("hands", "Flat far items", FLAT_DISTANCE).standard();
+	public static final Range CALM_LIMIT = range("max", "Most at once", 500, 8000, 500, 2000, "%.0f");
+	public static final Module CALM = new Module("calm", "Calm particles", CALM_LIMIT).standard();
 
 	public record Group(String name, List<Module> modules) {}
 
@@ -96,7 +100,7 @@ public final class Modules {
 			new Group("Hud", List.of(CROSSHAIR, KEYSTROKES, FPS, CPS, CLEAN)),
 			new Group("World", List.of(TIME, WEATHER, FOG, SKY, GRADING, OUTLINE, HIT, PARTICLES)),
 			new Group("Camera", List.of(BLUR, ZOOM, CINEMATIC, STEADY_VIEW, SHAKE, ITEM, SWING)),
-			new Group("Performance", List.of(AUTO_DISTANCE, FAR_DETAILS, FLAT_DROPS)));
+			new Group("Performance", List.of(AUTO_DISTANCE, FAR_DETAILS, FLAT_DROPS, FLAT_ITEMS, CALM)));
 		ALL = groups.stream().flatMap(g -> g.modules().stream()).toList();
 		GROUPS = Stream.concat(Stream.of(new Group("All", ALL)), groups.stream()).toList();
 	}

@@ -81,12 +81,70 @@ fn extract_natives(jars: &[PathBuf], dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Good first settings for a brand-new profile. A profile that already has
-/// settings is left alone.
-fn starter_options(game_dir: &Path) -> Result<()> {
+/// The number Minecraft gives its settings format, from the game file itself.
+/// Older games don't have it.
+fn settings_version(client_jar: &Path) -> Option<u64> {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(client_jar).ok()?).ok()?;
+    let info: Value = serde_json::from_reader(zip.by_name("version.json").ok()?).ok()?;
+    info["world_version"].as_u64()
+}
+
+/// The first settings of a new profile, made for PvP and high FPS. A game
+/// skips the ones it doesn't know.
+fn starter_settings(version: Option<u64>, minor: u32, nox_mod: bool) -> String {
+    let mut out = version.map(|v| format!("version:{v}\n")).unwrap_or_default();
+    // Clouds got quotes in 1.19.
+    let clouds = if minor >= 19 { "\"false\"" } else { "false" };
+    // Nox's mod hides scenery particles and keeps every hit. Without it, "decreased" is the closest.
+    let particles = if nox_mod { 0 } else { 1 };
+    for (key, value) in [
+        ("fullscreen", "true"),
+        ("exclusiveFullscreen", "false"),
+        ("narrator", "0"),
+        ("onboardAccessibility", "false"),
+        ("soundCategory_master", "0.2"),
+        ("soundCategory_music", "0.0"),
+        ("fovEffectScale", "0.0"),
+        ("bobView", "false"),
+        ("particles", &particles.to_string()),
+        ("enableVsync", "false"),
+        ("maxFps", "260"),
+        ("graphicsPreset", "\"custom\""),
+        // Measured: 8 chunks instead of 10 gives 5% more FPS, no clouds 3.5%, no vignette 3%.
+        ("renderDistance", "8"),
+        ("renderClouds", clouds),
+        ("entityShadows", "false"),
+        ("vignette", "false"),
+        ("chunkSectionFadeInTime", "0.0"),
+    ] {
+        out += &format!("{key}:{value}\n");
+    }
+    out
+}
+
+/// Newer Sodium versions switch windowed full screen off once, on a profile's first start. This puts it back.
+fn windowed_again(options: &str) -> String {
+    options.replace("exclusiveFullscreen:true", "exclusiveFullscreen:false")
+}
+
+/// Writes a new profile's settings. A profile that already has some is left alone.
+fn starter_options(game_dir: &Path, client_jar: &Path, game: &str, nox_mod: bool) -> Result<()> {
     let path = game_dir.join("options.txt");
+    // Only there between a new profile's first and second start.
+    let first = game_dir.join("nox-first-start");
     if !path.exists() {
-        std::fs::write(path, "renderDistance:10\nenableVsync:false\n")?;
+        // 1.21.11 → 21; the newer 26.4.1 → 26.
+        let mut parts = game.split('.').map(|p| p.parse().unwrap_or(0));
+        let minor = match parts.next() {
+            Some(1) => parts.next().unwrap_or(0),
+            Some(year) => year,
+            None => 0,
+        };
+        std::fs::write(&path, starter_settings(settings_version(client_jar), minor, nox_mod))?;
+        std::fs::write(first, "")?;
+    } else if first.exists() {
+        std::fs::write(&path, windowed_again(&std::fs::read_to_string(&path)?))?;
+        std::fs::remove_file(first)?;
     }
     Ok(())
 }
@@ -204,7 +262,7 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<Child
 
     let game_dir = root.join("profiles").join(&req.profile_id);
     std::fs::create_dir_all(&game_dir)?;
-    starter_options(&game_dir)?;
+    starter_options(&game_dir, &client_jar, id, !bar.is_empty())?;
     let fabric_cp = fab.as_ref().map(|f| f.classpath.clone()).unwrap_or_default();
     let mut classpath: Vec<String> = fabric_cp.iter().chain(libs.classpath.iter()).map(|p| p.to_string_lossy().into_owned()).collect();
     classpath.push(client_jar.to_string_lossy().into_owned());
@@ -329,4 +387,39 @@ pub fn memory_plan() -> system::MemoryPlan {
 #[tauri::command]
 pub fn dev_build() -> bool {
     cfg!(debug_assertions)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{starter_options, starter_settings};
+
+    #[test]
+    fn starter_settings_fit_the_version() {
+        let with_mod = starter_settings(Some(4671), 21, true);
+        assert!(with_mod.starts_with("version:4671\n"));
+        for line in ["fullscreen:true", "narrator:0", "soundCategory_master:0.2", "soundCategory_music:0.0", "bobView:false", "particles:0", "renderClouds:\"false\""] {
+            assert!(with_mod.lines().any(|l| l == line), "{line}");
+        }
+        let old = starter_settings(None, 18, false);
+        assert!(!old.contains("version:"));
+        assert!(old.contains("\nrenderClouds:false\n") && old.contains("\nparticles:1\n"));
+    }
+
+    #[test]
+    fn only_the_second_start_goes_back_to_windowed() {
+        let dir = std::env::temp_dir().join(format!("nox-starter-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let options = dir.join("options.txt");
+        let start = || {
+            starter_options(&dir, &dir.join("no.jar"), "26.4.1", false).unwrap();
+            std::fs::read_to_string(&options).unwrap()
+        };
+        assert!(start().contains("exclusiveFullscreen:false"));
+        std::fs::write(&options, "exclusiveFullscreen:true\nfov:0.5\n").unwrap();
+        assert_eq!(start(), "exclusiveFullscreen:false\nfov:0.5\n");
+        // From now on it's the player's choice.
+        std::fs::write(&options, "exclusiveFullscreen:true\n").unwrap();
+        assert_eq!(start(), "exclusiveFullscreen:true\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

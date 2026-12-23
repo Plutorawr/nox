@@ -437,7 +437,7 @@ function loadPerfInfo(v: string) {
   setTimeout(() => {
     if (seq !== perfSeq || !v) return;
     api.perfInfo(v).then(
-      (names) => show(!names.length ? `No speed mods exist for ${v}` : names.includes("Sodium") ? "" : `Few speed mods exist for ${v}, so expect little gain`),
+      (names) => show(!names.length ? `Not available for ${v} yet` : names.includes("Sodium") ? "" : `Little gain on ${v}`),
       () => {},
     );
   }, 350);
@@ -557,7 +557,7 @@ async function play() {
           pct = 0;
           failed = code !== 0 && code !== null && !stopping;
           note = failed ? `Minecraft closed with an error (code ${code}). ${
-            cur.performance && startedAt && Date.now() - startedAt < 90_000 ? "If it keeps happening, turn off Performance in the profile's settings. " : ""
+            cur.performance && startedAt && Date.now() - startedAt < 90_000 ? "If it keeps happening, turn off Nox Performance in the profile's settings. " : ""
           }Details: nox-launch.log in the profile folder.` : "";
           stopping = false;
           renderPlay();

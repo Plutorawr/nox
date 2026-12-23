@@ -53,6 +53,13 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **Ixeris** (Lunar has it) made no clear difference, so it's left out.
     - **Released:** Nox 0.1.0 is public (2026-12-23): https://github.com/Plutorawr/nox/releases/tag/v0.1.0. Installed and tried with a real account first.
     - **Left:** the rematch.
+13. ✅ **Nox Performance and PvP settings.** Done, measured and tested (2026-12-23, Ryzen 5 5600, RTX 3060, 1.21.11).
+    - **Engine:** stays Sodium with the other speed mods, all unmodified from Modrinth. VulkanMod was tried and dropped: 620 FPS against 990 in flight, and Nox's grading and motion blur crash under it. Sodium's licence forbids using its code in a competing product; Nox's own features are original code.
+    - **New profiles** start with (`starter_options` in `launch.rs`): windowed full screen, narrator off, sound 20%, music off, FOV effects, view bobbing, V-Sync, clouds, entity shadows, vignette and chunk fade off, view distance 8. Existing profiles keep theirs. No measured gain, so left alone: simulation distance, smooth lighting, leaves.
+    - **Windowed full screen:** `WindowMixin.java` on 1.21.11, one row taller than the screen, or the graphics driver takes the screen over. Newer versions have it built in, but Sodium 0.9 switches it off on a profile's first start; Nox puts it back at the second.
+    - **New modules, on from the start:** flat far items (thin edges of items in others' hands go beyond 16 blocks: 503 to 556 FPS with 120 in view) and calm particles (scenery particles off, at most 2000 at once: 568 to 1070 FPS in a burst of 12,000). Both 1.21.11 only; other versions use "decreased" particles.
+    - **Together,** in a crowd of 120: 511 to 618 FPS, 1% low 253 to 333.
+    - **Dropped after profiling:** animating far mobs less often and redrawing the HUD less often (too little to gain).
 
 ## Not planned (on purpose)
 Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.

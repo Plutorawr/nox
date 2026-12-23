@@ -164,6 +164,8 @@ public class Probe implements ClientModInitializer {
 		if (s.has("cap")) mc.options.framerateLimit().set(s.get("cap").getAsInt());
 		if (s.has("vsync")) mc.options.enableVsync().set(s.get("vsync").getAsBoolean());
 		if (s.has("view")) mc.options.renderDistance().set(s.get("view").getAsInt());
+		if (s.has("opt")) for (var e : s.getAsJsonObject("opt").entrySet()) option(mc.options, e.getKey(), e.getValue());
+		if (s.has("full")) { mc.options.fullscreen().set(s.get("full").getAsBoolean()); log("fullscreen=" + mc.getWindow().isFullscreen()); }
 		if (s.has("shot")) {
 			String name = s.get("shot").getAsString();
 			Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> {
@@ -180,7 +182,7 @@ public class Probe implements ClientModInitializer {
 			measuring = System.nanoTime() + (long) (s.get("fps").getAsDouble() * 1e9);
 			log("measure " + (s.has("name") ? s.get("name").getAsString() : ""));
 		}
-		if (s.has("say")) log(s.get("say").getAsString() + " pos=" + mc.player.position() + " screen=" + mc.screen + " time=" + mc.level.getDayTime() + " rain=" + mc.level.isRaining() + " window=" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + " gui=" + mc.getWindow().getGuiScale());
+		if (s.has("say")) log(s.get("say").getAsString() + " pos=" + mc.player.position() + " screen=" + mc.screen + " time=" + mc.level.getDayTime() + " rain=" + mc.level.isRaining() + " window=" + mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight() + " gui=" + mc.getWindow().getGuiScale() + " particles=" + mc.particleEngine.countParticles() + " at=" + mc.getWindow().getX() + "," + mc.getWindow().getY() + " exclusive=" + (org.lwjgl.glfw.GLFW.glfwGetWindowMonitor(mc.getWindow().handle()) != 0) + " framed=" + org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(mc.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_DECORATED));
 		if (s.has("size")) {
 			var p = s.getAsJsonArray("size");
 			org.lwjgl.glfw.GLFW.glfwSetWindowPos(mc.getWindow().handle(), 0, 40);
@@ -209,6 +211,24 @@ public class Probe implements ClientModInitializer {
 		if (s.has("anim")) log(String.format("anim %.2f", mc.player.getAttackAnim(1)));
 		if (s.has("quit")) mc.stop();
 		wait = s.has("wait") ? s.get("wait").getAsInt() : 0;
+	}
+
+	/** Game settings by name, so one start can compare them in turns. */
+	private static void option(net.minecraft.client.Options o, String name, com.google.gson.JsonElement v) {
+		switch (name) {
+			case "entityShadows" -> o.entityShadows().set(v.getAsBoolean());
+			case "clouds" -> o.cloudStatus().set(net.minecraft.client.CloudStatus.valueOf(v.getAsString()));
+			case "simulation" -> o.simulationDistance().set(v.getAsInt());
+			case "fade" -> o.chunkSectionFadeInTime().set(v.getAsDouble());
+			case "blend" -> o.biomeBlendRadius().set(v.getAsInt());
+			case "ao" -> o.ambientOcclusion().set(v.getAsBoolean());
+			case "vignette" -> o.vignette().set(v.getAsBoolean());
+			case "entityDistance" -> o.entityDistanceScaling().set(v.getAsDouble());
+			case "cutoutLeaves" -> o.cutoutLeaves().set(v.getAsBoolean());
+			case "mipmaps" -> o.mipmapLevels().set(v.getAsInt());
+			case "filtering" -> o.textureFiltering().set(net.minecraft.client.TextureFilteringMethod.valueOf(v.getAsString()));
+			default -> throw new IllegalArgumentException(name);
+		}
 	}
 
 	private static MouseButtonEvent button(Minecraft mc, int b) {

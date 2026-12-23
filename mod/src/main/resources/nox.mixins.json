@@ -5,12 +5,14 @@
   "client": [
     "BlockEntityRenderDispatcherMixin",
     "ClientLevelDataMixin",
+    "ClientLevelMixin",
     "EntityRenderDispatcherMixin",
     "FogRendererMixin",
     "GameRendererMixin",
     "GuiMixin",
     "ItemEntityRendererMixin",
     "ItemInHandRendererMixin",
+    "ItemLayerMixin",
     "LevelMixin",
     "LevelRendererMixin",
     "LivingEntityMixin",
@@ -19,7 +21,8 @@
     "ParticleEngineMixin",
     "SingleQuadParticleMixin",
     "SkyRendererMixin",
-    "SoundEngineMixin"
+    "SoundEngineMixin",
+    "WindowMixin"
   ],
   "injectors": {
     "defaultRequire": 0
