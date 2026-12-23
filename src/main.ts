@@ -1,4 +1,4 @@
-import { api, type AccountView, type InstalledMod, type ModHit, type Profile } from "./api";
+import { api, type Accounts, type AccountView, type InstalledMod, type ModHit, type Profile } from "./api";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 import { turntable } from "./turntable";
 import { dust } from "./ambient";
@@ -32,7 +32,8 @@ function load(): Saved {
 const saved = load();
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
 
-let account: AccountView | null = null;
+let account: AccountView | null = null; // the one who plays
+let accounts: AccountView[] = [];
 let profiles: Profile[] = [];
 let selected = "";
 let versions: string[] = [];
@@ -241,7 +242,14 @@ function renderSettings() {
 
 function renderAccount() {
   $("account-name").textContent = account ? account.name : "Sign in";
-  $("account-name-2").textContent = account?.name ?? "";
+  // Everyone signed in: the one who plays is lavender, the others switch with a click.
+  $("people").innerHTML = accounts
+    .map((a) => {
+      const on = a.uuid === account?.uuid;
+      return `<div class="person${on ? " on" : ""}"><button class="pick" data-pick="${esc(a.uuid)}" aria-pressed="${on}"><span class="avatar" data-face="${esc(a.uuid)}"></span><span>${esc(a.name)}</span></button><button class="out" data-out="${esc(a.uuid)}" aria-label="Sign out ${esc(a.name)}">Sign out</button></div>`;
+    })
+    .join("");
+  drawFaces();
   $("account-in").hidden = !account;
   $("account-out").hidden = !!account;
   const btn = $<HTMLButtonElement>("sign-in");
@@ -251,7 +259,16 @@ function renderAccount() {
     : "Microsoft sign-in isn't set up yet: Nox still needs its client ID (see MICROSOFT-SETUP.md).";
 }
 
-/** Signed out, the player wears TatsuroTaira's skin (or Nox's drawn one when offline the first time). */
+/** Each account's own face in the list. */
+async function drawFaces() {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-face]")) {
+    const url = accounts.find((a) => a.uuid === el.dataset.face)?.skin ?? (await signedOutSkin()).skin;
+    el.style.setProperty("--skin", `url("${url}")`);
+    el.classList.toggle("legacy", (await skinHeight(url)) === 32);
+  }
+}
+
+/** Signed out, the player wears Steve's skin (or Nox's drawn one when offline the first time). */
 let fallbackSkin: Promise<{ skin: string; slim: boolean }> | null = null;
 const signedOutSkin = () =>
   (fallbackSkin ??= api.defaultSkin().then((s) => s ?? { skin: defaultSkin(), slim: false }));
@@ -267,14 +284,20 @@ async function applySkin() {
   $("rig").innerHTML = buildFigure(slim, legacy);
   life.rejoin();
   turn.refresh();
-  for (const id of ["avatar-small", "avatar-big"]) $(id).classList.toggle("legacy", legacy);
+  $("avatar-small").classList.toggle("legacy", legacy);
 }
 
-async function setAccount(a: AccountView | null) {
-  account = a;
+async function setAccounts(all: Accounts) {
+  accounts = all.accounts;
+  account = accounts.find((a) => a.uuid === all.selected) ?? null;
   renderAccount();
   renderPlay();
   await applySkin();
+}
+
+/** Quietly re-checks who plays online (name or skin may have changed). */
+function recheckAccount() {
+  if (account) api.refreshAccount().then(setAccounts).catch(() => {});
 }
 
 // ---- sign-in --------------------------------------------------------------
@@ -284,6 +307,7 @@ function loginStatus(text: string, error = false) {
   s.textContent = text;
   s.classList.toggle("error", error);
   $("login-retry").hidden = !error;
+  $("open-link").hidden = error || !$("open-link").dataset.url;
 }
 
 async function openLogin() {
@@ -291,29 +315,23 @@ async function openLogin() {
   loginOpen = true;
   (document.activeElement as HTMLElement | null)?.blur();
   $("login").hidden = false;
-  $("login-code-view").hidden = false;
-  $("login-code").textContent = "· · · ·";
-  loginStatus("Getting a sign-in code…");
+  delete $("open-link").dataset.url;
+  loginStatus("Opening your browser…");
   try {
-    const code = await api.loginStart({
+    const url = await api.loginStart({
       step: (t) => {
-        $("login-code-view").hidden = true;
+        delete $("open-link").dataset.url;
         loginStatus(`${t}…`);
       },
-      done: async (a) => {
+      done: async (all) => {
         closeLogin(false);
-        await setAccount(a);
+        await setAccounts(all);
       },
-      failed: (msg) => {
-        $("login-code-view").hidden = true;
-        loginStatus(msg, true);
-      },
+      failed: (msg) => loginStatus(msg, true),
     });
     if (!loginOpen) return;
-    $("login-code").textContent = code.userCode;
-    $("open-link").dataset.url = code.verificationUri;
-    loginStatus("Waiting for you to enter the code…");
-    $("open-link").focus();
+    $("open-link").dataset.url = url;
+    loginStatus("Sign in on Microsoft's page in your browser. Nox carries on by itself.");
   } catch (e) {
     loginStatus(String(e), true);
   }
@@ -662,19 +680,15 @@ $("motion-toggle").addEventListener("click", () => {
   renderSettings();
 });
 $("sign-in").addEventListener("click", openLogin);
-$("sign-out").addEventListener("click", async () => {
+$("add-account").addEventListener("click", openLogin);
+$("people").addEventListener("click", async (e) => {
+  const { pick, out } = (e.target as HTMLElement).closest<HTMLElement>("[data-pick], [data-out]")?.dataset ?? {};
+  // While Minecraft starts, Nox is signing in: don't change who plays.
+  if ((!pick && !out) || pick === account?.uuid || (phase === "busy" && isBusy())) return;
   (document.activeElement as HTMLElement | null)?.blur();
-  await api.logout();
-  await setAccount(null);
-});
-$("copy-code").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText($("login-code").textContent ?? "");
-    $("copy-code").textContent = "Copied";
-    setTimeout(() => ($("copy-code").textContent = "Copy code"), 1500);
-  } catch {
-    /* clipboard blocked: the code can still be selected and copied by hand */
-  }
+  const switched = pick ?? (out === account?.uuid ? "next" : "");
+  await setAccounts(pick ? await api.selectAccount(pick) : await api.removeAccount(out!));
+  if (switched) recheckAccount();
 });
 $("open-link").addEventListener("click", () => {
   const url = $("open-link").dataset.url;
@@ -712,10 +726,7 @@ async function start() {
   loginConfigured = await api.loginConfigured();
   devBuild = await api.devBuild();
   api.memoryPlan().then((m) => ($("memory").textContent = `Auto, ${m.gameGb} GB`));
-  await setAccount(await api.account());
-  // Quietly re-check the account online (name or skin may have changed).
-  if (account) {
-    api.refreshAccount().then((a) => { if (a) setAccount(a); }).catch(() => {});
-  }
+  await setAccounts(await api.accounts());
+  recheckAccount();
 }
 start();

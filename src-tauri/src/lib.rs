@@ -24,11 +24,12 @@ pub fn run() {
         .manage(auth::LoginState::default())
         .manage(launcher::launch::GameState::default())
         .invoke_handler(tauri::generate_handler![
-            auth::account_get,
+            auth::accounts_get,
             auth::account_refresh,
+            auth::account_select,
+            auth::account_remove,
             auth::login_start,
             auth::login_cancel,
-            auth::logout,
             auth::login_configured,
             launcher::launch::launch,
             launcher::launch::stop_game,

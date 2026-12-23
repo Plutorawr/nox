@@ -24,13 +24,14 @@ Until Mojang approves, Nox can show the sign-in code and get as far as Xbox, but
 3. Click **+ New registration**.
    - **Name:** `Nox`
    - **Supported account types:** choose **Personal Microsoft accounts only**
-   - **Redirect URI:** leave empty
+   - **Redirect URI:** choose **Public client/native (mobile & desktop)** and enter `http://localhost`
+     (After you sign in, Microsoft sends your browser back to this address: Nox itself, on your own PC.)
    - Click **Register**.
 4. You land on the app's **Overview** page. Copy these two values into a note:
    - **Application (client) ID**
    - **Directory (tenant) ID**
 5. In the left menu, open **Authentication**. Scroll to **Advanced settings** → **Allow public client flows** → set it to **Yes** → **Save**.
-   (Nox signs in with a short code you type on Microsoft's website; this switch allows that.)
+   (Nox runs on people's own PCs and has no secret of its own; this switch allows that.)
 
 ## Part B: Ask Mojang for Minecraft access
 

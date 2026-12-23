@@ -63,9 +63,7 @@ button { cursor: pointer; }
   background-image: var(--skin), var(--skin); background-repeat: no-repeat; image-rendering: pixelated;
   background-size: 224px 224px, 224px 224px; background-position: -140px -28px, -28px -28px;
 }
-.avatar.big { width: 44px; height: 44px; background-size: 352px 352px, 352px 352px; background-position: -220px -44px, -44px -44px; }
 .avatar.legacy { background-size: 224px 112px, 224px 112px; }
-.avatar.big.legacy { background-size: 352px 176px, 352px 176px; }
 
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b0b11; font-weight: 700; }
 .btn.primary:hover { background: #fff; color: #0b0b11; }
@@ -76,13 +74,6 @@ button { cursor: pointer; }
 .overlay[hidden] { display: none; }
 .dialog { width: 400px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .dialog .actions { padding: 0; }
-.steps { margin: 4px 0 0; font-size: 15px; }
-.steps b { color: var(--text); font-weight: 600; }
-.code {
-  margin: 14px 0; padding: 16px; border: 1px dashed #34324a; border-radius: 12px; text-align: center;
-  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 30px; letter-spacing: 0.18em; color: var(--accent-2);
-  user-select: all;
-}
 .login-status { min-height: 20px; font-size: 14px; color: var(--muted); }
 .login-status.error { color: #ffb4b4; }
 
@@ -95,9 +86,18 @@ button { cursor: pointer; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
 .card.pad { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.card.pad > .btn { flex: none; }
 .card.list { padding: 8px; display: flex; flex-direction: column; }
 .card[hidden] { display: none; }
-.who { display: flex; gap: 12px; align-items: center; }
+.people { display: flex; flex-direction: column; margin: -8px -8px 0; max-height: 288px; overflow-y: auto; }
+.person { display: flex; align-items: center; }
+.person .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: transparent; text-align: left; color: var(--text-2); }
+.person .pick span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .pick:hover { color: var(--text); }
+.person.on .pick { color: var(--accent); font-weight: 700; cursor: default; }
+.person .out { border: 0; background: transparent; padding: 10px 8px; font-size: 14px; color: var(--muted); opacity: 0; }
+.person:hover .out, .person .out:focus-visible, .person .pick:focus-visible + .out { opacity: 1; }
+.person .out:hover { color: #ffb4b4; }
 .strong { font-weight: 700; }
 .sub { font-size: 14px; line-height: 1.35; color: var(--muted); margin-top: 2px; }
 .accent { color: var(--accent-2); }

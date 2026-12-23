@@ -1,33 +1,43 @@
-//! Microsoft sign-in for Minecraft.
+//! Microsoft sign-in for Minecraft, for one or more accounts.
 //!
-//! Steps: device code (you type a code on Microsoft's site) → Microsoft token →
-//! Xbox Live token → XSTS token → Minecraft token → Minecraft profile (name + skin).
-//! The long-lived Microsoft *refresh token* is kept in Windows Credential Manager.
-//! The account's public info (name, id, skin) is kept in `account.json`.
+//! Steps: Microsoft's own sign-in page in the browser, which sends a one-time code
+//! back to Nox on this PC → Microsoft token → Xbox Live token → XSTS token →
+//! Minecraft token → Minecraft profile (name + skin).
+//! Each account's long-lived Microsoft *refresh token* is kept in Windows Credential
+//! Manager. Public info (names, ids) is in `accounts.json`, skins in `skins/`.
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_opener::OpenerExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 /// Paste the "Application (client) ID" from Azure here (see MICROSOFT-SETUP.md).
 pub const CLIENT_ID: &str = "93be1512-8165-43c0-97fd-7441f04abf6f";
 
 const SCOPE: &str = "XboxLive.signin offline_access";
-const MS_DEVICE: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
+const MS_AUTHORIZE: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
 const MS_TOKEN: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 const XBL: &str = "https://user.auth.xboxlive.com/user/authenticate";
 const XSTS: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 const MC_LOGIN: &str = "https://api.minecraftservices.com/authentication/login_with_xbox";
 const MC_PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
-const VAULT_SERVICE: &str = "com.nox.launcher";
-const VAULT_USER: &str = "microsoft-refresh-token";
+/// Development builds keep their own sign-ins, so testing never touches the installed Nox's.
+const VAULT_SERVICE: &str = if cfg!(debug_assertions) { "com.nox.launcher.dev" } else { "com.nox.launcher" };
+/// Where Nox 0.1.0 kept its one account.
+const OLD_VAULT: (&str, &str) = ("com.nox.launcher", "microsoft-refresh-token");
+/// How long Nox waits for you to finish on Microsoft's page.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
-/// Bumped on every new sign-in or cancel, so an old polling loop knows to stop.
+/// Bumped on every new sign-in or cancel, so an older sign-in knows to stop.
 #[derive(Default)]
 pub struct LoginState {
     generation: AtomicU64,
@@ -42,6 +52,13 @@ pub struct Account {
     pub slim: bool,
 }
 
+/// `accounts.json`: everyone signed in, and who plays.
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct Saved {
+    selected: String,
+    accounts: Vec<Account>,
+}
+
 /// What the screen needs: the account plus the skin as a `data:` image.
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -53,20 +70,9 @@ pub struct AccountView {
 }
 
 #[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct DeviceCodeView {
-    pub user_code: String,
-    pub verification_uri: String,
-    pub expires_in: u64,
-}
-
-#[derive(Deserialize)]
-struct DeviceCode {
-    user_code: String,
-    device_code: String,
-    verification_uri: String,
-    expires_in: u64,
-    interval: u64,
+pub struct Accounts {
+    pub selected: String,
+    pub accounts: Vec<AccountView>,
 }
 
 #[derive(Deserialize)]
@@ -75,8 +81,7 @@ struct MsTokens {
     refresh_token: String,
 }
 
-/// A signed-in game session, used when launching (phase 4).
-#[allow(dead_code)]
+/// A signed-in game session, used when launching.
 pub struct Session {
     pub access_token: String,
     pub account: Account,
@@ -104,67 +109,162 @@ fn ensure_client_id() -> Result<()> {
 
 // ---- secure storage ---------------------------------------------------------
 
-fn vault() -> Result<keyring::Entry> {
-    Ok(keyring::Entry::new(VAULT_SERVICE, VAULT_USER)?)
+fn vault(uuid: &str) -> Result<keyring::Entry> {
+    Ok(keyring::Entry::new(VAULT_SERVICE, &format!("microsoft-refresh-token:{uuid}"))?)
 }
 
-fn save_refresh(token: &str) -> Result<()> {
-    vault()?.set_password(token).context("couldn't save sign-in in Windows Credential Manager")
+fn save_refresh(uuid: &str, token: &str) -> Result<()> {
+    vault(uuid)?.set_password(token).context("couldn't save sign-in in Windows Credential Manager")
 }
 
-fn load_refresh() -> Result<String> {
-    vault()?.get_password().map_err(|_| anyhow!("You're signed out. Sign in again."))
+fn load_refresh(uuid: &str) -> Result<String> {
+    vault(uuid)?.get_password().map_err(|_| anyhow!("You're signed out. Sign in again."))
 }
 
 // ---- the sign-in chain ------------------------------------------------------
 
-async fn start_device_code(c: &reqwest::Client) -> Result<DeviceCode> {
+/// A one-time secret for one sign-in: 32 random bytes as text.
+fn random_text() -> Result<String> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| anyhow!("Windows gave no random numbers: {e}"))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
+}
+
+/// Listens on this PC only, on a free port, for the browser coming back from Microsoft.
+/// "localhost" can mean either address, so both are used when Windows allows it.
+async fn listen() -> Result<(TcpListener, Option<TcpListener>, u16)> {
+    let v4 = TcpListener::bind(("127.0.0.1", 0)).await.context("couldn't open a local port for the sign-in")?;
+    let port = v4.local_addr()?.port();
+    let v6 = TcpListener::bind(("::1", port)).await.ok();
+    Ok((v4, v6, port))
+}
+
+/// Microsoft's sign-in page, always asking which account to use.
+fn sign_in_url(redirect: &str, state: &str, verifier: &str) -> Result<String> {
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+    Ok(reqwest::Url::parse_with_params(
+        MS_AUTHORIZE,
+        &[
+            ("client_id", CLIENT_ID),
+            ("response_type", "code"),
+            ("response_mode", "query"),
+            ("redirect_uri", redirect),
+            ("scope", SCOPE),
+            ("state", state),
+            ("code_challenge", &challenge),
+            ("code_challenge_method", "S256"),
+            ("prompt", "select_account"),
+        ],
+    )?
+    .into())
+}
+
+/// Reads "GET /?code=…&state=… HTTP/1.1". None when it isn't Microsoft's answer to this sign-in.
+fn read_answer(request: &str, state: &str) -> Option<Result<String, String>> {
+    let path = request.strip_prefix("GET ")?.split(' ').next()?;
+    let url = reqwest::Url::parse("http://localhost").ok()?.join(path).ok()?;
+    let get = |k: &str| url.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
+    if url.path() != "/" || get("state")? != state {
+        return None;
+    }
+    match (get("code"), get("error")) {
+        (Some(code), _) => Some(Ok(code)),
+        (_, Some(e)) if e == "access_denied" => Some(Err("Sign-in was cancelled on Microsoft's page.".into())),
+        (_, Some(e)) => Some(Err(format!("Microsoft sign-in failed ({e})."))),
+        _ => None,
+    }
+}
+
+/// Answers one visit from the browser with a small page.
+async fn serve(mut s: TcpStream, state: &str) -> Option<Result<String, String>> {
+    let mut buf = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut part = [0u8; 2048];
+        while buf.len() < 16 * 1024 && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            match s.read(&mut part).await {
+                Ok(n) if n > 0 => buf.extend_from_slice(&part[..n]),
+                _ => break,
+            }
+        }
+    })
+    .await;
+    let answer = read_answer(&String::from_utf8_lossy(&buf), state);
+    let (status, text) = match &answer {
+        Some(Ok(_)) => ("200 OK", "You can close this tab and go back to Nox."),
+        Some(Err(_)) => ("200 OK", "Sign-in didn't finish. Go back to Nox to try again."),
+        None => ("404 Not Found", "Nothing here."),
+    };
+    // The script takes the one-time code out of the address bar.
+    let page = format!(
+        "<!doctype html><meta charset=utf-8><title>Nox</title><style>body{{margin:0;height:100vh;display:grid;place-items:center;background:#07070a;color:#e9e8f2;font:600 22px system-ui}}</style><p>{text}</p><script>history.replaceState(null,'','/')</script>"
+    );
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        page.len()
+    );
+    let _ = s.write_all(head.as_bytes()).await;
+    let _ = s.write_all(page.as_bytes()).await;
+    let _ = s.shutdown().await;
+    answer
+}
+
+/// Waits for Microsoft's one-time code. None when the sign-in was cancelled in Nox.
+async fn wait_for_code(v4: TcpListener, v6: Option<TcpListener>, state: &str, still_wanted: impl Fn() -> bool) -> Result<Option<String>> {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let deadline = std::time::Instant::now() + LOGIN_TIMEOUT;
+    loop {
+        let other = async {
+            match &v6 {
+                Some(l) => l.accept().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            visit = v4.accept() => answer_later(visit, state, &tx),
+            visit = other => answer_later(visit, state, &tx),
+            Some(answer) = rx.recv() => return answer.map(Some).map_err(|e: String| anyhow!(e)),
+            _ = tokio::time::sleep(Duration::from_millis(300)) => {}
+        }
+        if !still_wanted() {
+            return Ok(None);
+        }
+        if std::time::Instant::now() > deadline {
+            bail!("The sign-in took too long. Try again.");
+        }
+    }
+}
+
+/// Each visit gets its own task: browsers may open spare connections that say nothing.
+fn answer_later(visit: std::io::Result<(TcpStream, std::net::SocketAddr)>, state: &str, tx: &tokio::sync::mpsc::Sender<Result<String, String>>) {
+    let Ok((stream, _)) = visit else { return };
+    let (state, tx) = (state.to_string(), tx.clone());
+    tauri::async_runtime::spawn(async move {
+        if let Some(answer) = serve(stream, &state).await {
+            let _ = tx.send(answer).await;
+        }
+    });
+}
+
+/// The one-time code → Microsoft tokens.
+async fn redeem(c: &reqwest::Client, code: &str, redirect: &str, verifier: &str) -> Result<MsTokens> {
     let r = c
-        .post(MS_DEVICE)
-        .form(&[("client_id", CLIENT_ID), ("scope", SCOPE)])
+        .post(MS_TOKEN)
+        .form(&[
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", code),
+            ("redirect_uri", redirect),
+            ("code_verifier", verifier),
+            ("scope", SCOPE),
+        ])
         .send()
         .await
         .context("couldn't reach Microsoft")?;
     if !r.status().is_success() {
         let body: Value = r.json().await.unwrap_or_default();
-        bail!("Microsoft refused the sign-in request: {}", body["error_description"].as_str().unwrap_or("unknown error"));
+        bail!("Microsoft sign-in failed ({}).", body["error"].as_str().unwrap_or("unknown error"));
     }
     Ok(r.json().await?)
-}
-
-async fn poll_device_code(c: &reqwest::Client, dc: &DeviceCode, still_wanted: impl Fn() -> bool) -> Result<Option<MsTokens>> {
-    let mut interval = dc.interval.max(1);
-    let deadline = std::time::Instant::now() + Duration::from_secs(dc.expires_in);
-    loop {
-        tokio::time::sleep(Duration::from_secs(interval)).await;
-        if !still_wanted() {
-            return Ok(None);
-        }
-        if std::time::Instant::now() > deadline {
-            bail!("The code expired. Start sign-in again.");
-        }
-        let r = c
-            .post(MS_TOKEN)
-            .form(&[
-                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-                ("client_id", CLIENT_ID),
-                ("device_code", dc.device_code.as_str()),
-            ])
-            .send()
-            .await
-            .context("couldn't reach Microsoft")?;
-        if r.status().is_success() {
-            return Ok(Some(r.json().await?));
-        }
-        let body: Value = r.json().await.unwrap_or_default();
-        match body["error"].as_str().unwrap_or("") {
-            "authorization_pending" => {}
-            "slow_down" => interval += 5,
-            "authorization_declined" => bail!("Sign-in was declined on Microsoft's page."),
-            "expired_token" => bail!("The code expired. Start sign-in again."),
-            other => bail!("Microsoft sign-in failed ({other})."),
-        }
-    }
 }
 
 async fn refresh_ms(c: &reqwest::Client, refresh: &str) -> Result<MsTokens> {
@@ -255,105 +355,210 @@ async fn minecraft_from_ms(c: &reqwest::Client, ms_access: &str, step: &(dyn Fn(
     Ok((mc_token, account))
 }
 
-// ---- account file + skin ----------------------------------------------------
+// ---- the accounts file + skins -----------------------------------------------
 
-fn load_account(app: &AppHandle) -> Option<Account> {
-    let text = std::fs::read_to_string(data_dir(app).ok()?.join("account.json")).ok()?;
-    serde_json::from_str(&text).ok()
-}
+/// Held while `accounts.json` is read and changed, so two changes can't mix.
+static FILE: Mutex<()> = Mutex::new(());
 
-async fn store_account(app: &AppHandle, c: &reqwest::Client, account: &Account) -> Result<()> {
-    let dir = data_dir(app)?;
-    std::fs::write(dir.join("account.json"), serde_json::to_vec_pretty(account)?)?;
-    // Only fetch skins from Mojang's texture server.
-    if let Some(url) = &account.skin_url {
-        let ok_host = reqwest::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h == "textures.minecraft.net")).unwrap_or(false);
-        if ok_host {
-            let url = url.replacen("http://", "https://", 1);
-            if let Ok(r) = c.get(&url).send().await.and_then(|r| r.error_for_status()) {
-                if let Ok(bytes) = r.bytes().await {
-                    if bytes.starts_with(b"\x89PNG") && bytes.len() < 512 * 1024 {
-                        std::fs::write(dir.join("skin.png"), &bytes)?;
-                        return Ok(());
-                    }
-                }
-            }
-        }
+fn skin_file(app: &AppHandle, uuid: &str) -> Result<PathBuf> {
+    if uuid.is_empty() || !uuid.chars().all(|c| c.is_ascii_hexdigit()) {
+        bail!("unexpected player id");
     }
-    let _ = std::fs::remove_file(dir.join("skin.png"));
-    Ok(())
+    let dir = data_dir(app)?.join("skins");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.join(format!("{uuid}.png")))
 }
 
-fn view(app: &AppHandle, a: &Account) -> AccountView {
-    let skin = data_dir(app)
-        .ok()
-        .and_then(|d| std::fs::read(d.join("skin.png")).ok())
-        .map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
-    AccountView { uuid: a.uuid.clone(), name: a.name.clone(), slim: a.slim, skin }
+fn read_saved(app: &AppHandle) -> Saved {
+    let Ok(dir) = data_dir(app) else { return Saved::default() };
+    if let Ok(text) = std::fs::read_to_string(dir.join("accounts.json")) {
+        return serde_json::from_str(&text).unwrap_or_default();
+    }
+    move_old_account(app, &dir).unwrap_or_default()
 }
 
-/// Fresh Minecraft session from the saved refresh token (used for launching).
-#[allow(dead_code)]
+/// Nox 0.1.0 knew one account (`account.json`): carry it over so nobody has to sign in again.
+fn move_old_account(app: &AppHandle, dir: &std::path::Path) -> Option<Saved> {
+    let old = dir.join("account.json");
+    let account: Account = serde_json::from_str(&std::fs::read_to_string(&old).ok()?).ok()?;
+    let entry = keyring::Entry::new(OLD_VAULT.0, OLD_VAULT.1).ok()?;
+    save_refresh(&account.uuid, &entry.get_password().ok()?).ok()?;
+    let _ = std::fs::rename(dir.join("skin.png"), skin_file(app, &account.uuid).ok()?);
+    let saved = Saved { selected: account.uuid.clone(), accounts: vec![account] };
+    write_saved(app, &saved).ok()?;
+    let _ = std::fs::remove_file(old);
+    if !cfg!(debug_assertions) {
+        let _ = entry.delete_credential();
+    }
+    Some(saved)
+}
+
+fn write_saved(app: &AppHandle, s: &Saved) -> Result<()> {
+    let file = data_dir(app)?.join("accounts.json");
+    let part = file.with_extension("json.part");
+    std::fs::write(&part, serde_json::to_vec_pretty(s)?)?;
+    Ok(std::fs::rename(part, file)?)
+}
+
+fn saved(app: &AppHandle) -> Saved {
+    let _guard = FILE.lock().unwrap();
+    read_saved(app)
+}
+
+fn change(app: &AppHandle, f: impl FnOnce(&mut Saved)) -> Result<Saved> {
+    let _guard = FILE.lock().unwrap();
+    let mut s = read_saved(app);
+    f(&mut s);
+    if !s.accounts.iter().any(|a| a.uuid == s.selected) {
+        s.selected = s.accounts.first().map(|a| a.uuid.clone()).unwrap_or_default();
+    }
+    write_saved(app, &s)?;
+    Ok(s)
+}
+
+async fn save_skin(app: &AppHandle, c: &reqwest::Client, account: &Account) -> Result<()> {
+    let file = skin_file(app, &account.uuid)?;
+    let Some(url) = &account.skin_url else {
+        let _ = std::fs::remove_file(file);
+        return Ok(());
+    };
+    // Only fetch skins from Mojang's texture server.
+    if reqwest::Url::parse(url)?.host_str() != Some("textures.minecraft.net") {
+        bail!("unexpected skin address");
+    }
+    let bytes = c.get(url.replacen("http://", "https://", 1)).send().await?.error_for_status()?.bytes().await?;
+    if !bytes.starts_with(b"\x89PNG") || bytes.len() > 512 * 1024 {
+        bail!("not a skin image");
+    }
+    Ok(std::fs::write(file, &bytes)?)
+}
+
+fn view(app: &AppHandle, s: Saved) -> Accounts {
+    let skin = |uuid: &str| {
+        let bytes = std::fs::read(skin_file(app, uuid).ok()?).ok()?;
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    };
+    let accounts = s.accounts.into_iter().map(|a| AccountView { skin: skin(&a.uuid), uuid: a.uuid, name: a.name, slim: a.slim }).collect();
+    Accounts { selected: s.selected, accounts }
+}
+
+/// Fresh Minecraft session for the selected account, from its saved refresh token.
 pub async fn session(app: &AppHandle) -> Result<Session> {
     ensure_client_id()?;
+    let who = saved(app).selected;
+    if who.is_empty() {
+        bail!("You're signed out. Sign in again.");
+    }
     let c = client()?;
-    let ms = refresh_ms(&c, &load_refresh()?).await?;
-    save_refresh(&ms.refresh_token)?;
+    let ms = refresh_ms(&c, &load_refresh(&who)?).await?;
+    // Signed out in the meantime? Then don't store anything again.
+    if saved(app).accounts.iter().any(|a| a.uuid == who) {
+        save_refresh(&who, &ms.refresh_token)?;
+    }
     let (access_token, account) = minecraft_from_ms(&c, &ms.access_token, &|_| {}).await?;
-    store_account(app, &c, &account).await?;
+    let _ = save_skin(app, &c, &account).await; // no new skin? the last one stays
+    change(app, |s| {
+        if let Some(a) = s.accounts.iter_mut().find(|a| a.uuid == who) {
+            *a = account.clone();
+        }
+    })?;
     Ok(Session { access_token, account })
 }
 
 // ---- commands ---------------------------------------------------------------
 
-/// The saved account, instantly, without going online.
+/// The saved accounts, instantly, without going online.
 #[tauri::command]
-pub fn account_get(app: AppHandle) -> Option<AccountView> {
-    load_account(&app).map(|a| view(&app, &a))
+pub fn accounts_get(app: AppHandle) -> Accounts {
+    view(&app, saved(&app))
 }
 
-/// Re-checks the account online (name or skin may have changed).
+/// Re-checks the selected account online (name or skin may have changed).
 #[tauri::command]
-pub async fn account_refresh(app: AppHandle) -> Result<Option<AccountView>, String> {
-    if load_account(&app).is_none() || CLIENT_ID.is_empty() {
-        return Ok(None);
+pub async fn account_refresh(app: AppHandle) -> Result<Accounts, String> {
+    if !saved(&app).selected.is_empty() {
+        session(&app).await.map_err(|e| e.to_string())?;
     }
-    match session(&app).await {
-        Ok(s) => Ok(Some(view(&app, &s.account))),
-        Err(e) => Err(e.to_string()),
-    }
+    Ok(view(&app, saved(&app)))
 }
 
-/// Starts sign-in: returns the code to show, then keeps checking in the background.
-/// Emits `login-step` (text), then `login-done` (AccountView) or `login-failed` (text).
+/// Plays with another signed-in account from now on.
 #[tauri::command]
-pub async fn login_start(app: AppHandle, state: tauri::State<'_, LoginState>) -> Result<DeviceCodeView, String> {
-    ensure_client_id().map_err(|e| e.to_string())?;
-    let c = client().map_err(|e| e.to_string())?;
-    let dc = start_device_code(&c).await.map_err(|e| e.to_string())?;
+pub fn account_select(app: AppHandle, uuid: String) -> Result<Accounts, String> {
+    let s = change(&app, |s| {
+        if s.accounts.iter().any(|a| a.uuid == uuid) {
+            s.selected = uuid;
+        }
+    });
+    s.map(|s| view(&app, s)).map_err(|e| e.to_string())
+}
+
+/// Signs one account out and forgets it.
+#[tauri::command]
+pub fn account_remove(app: AppHandle, uuid: String) -> Result<Accounts, String> {
+    let s = change(&app, |s| s.accounts.retain(|a| a.uuid != uuid)).map_err(|e| e.to_string())?;
+    if let Ok(v) = vault(&uuid) {
+        let _ = v.delete_credential();
+    }
+    if let Ok(f) = skin_file(&app, &uuid) {
+        let _ = std::fs::remove_file(f);
+    }
+    Ok(view(&app, s))
+}
+
+/// Opens Microsoft's sign-in page in the browser and waits in the background.
+/// Returns the page's address, in case it has to be opened again.
+/// Emits `login-step` (text), then `login-done` (Accounts) or `login-failed` (text).
+#[tauri::command]
+pub async fn login_start(app: AppHandle, state: tauri::State<'_, LoginState>) -> Result<String, String> {
     let my_gen = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
-    let shown = DeviceCodeView { user_code: dc.user_code.clone(), verification_uri: dc.verification_uri.clone(), expires_in: dc.expires_in };
+    let prepare = async {
+        ensure_client_id()?;
+        let (v4, v6, port) = listen().await?;
+        let redirect = format!("http://localhost:{port}");
+        let (check, verifier) = (random_text()?, random_text()?);
+        let url = sign_in_url(&redirect, &check, &verifier)?;
+        app.opener().open_url(&url, None::<&str>).context("couldn't open your browser")?;
+        anyhow::Ok((client()?, v4, v6, redirect, check, verifier, url))
+    };
+    let (c, v4, v6, redirect, check, verifier, url) = prepare.await.map_err(|e| e.to_string())?;
 
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let wanted = || app2.state::<LoginState>().generation.load(Ordering::SeqCst) == my_gen;
-        let result: Result<Option<Account>> = async {
-            let Some(ms) = poll_device_code(&c, &dc, wanted).await? else { return Ok(None) };
+        let result: Result<Option<Accounts>> = async {
+            let Some(code) = wait_for_code(v4, v6, &check, wanted).await? else { return Ok(None) };
+            if let Some(w) = app2.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
             let step = |s: &str| {
                 let _ = app2.emit("login-step", s);
             };
+            step("Signing in");
+            let ms = redeem(&c, &code, &redirect, &verifier).await?;
             let (_token, account) = minecraft_from_ms(&c, &ms.access_token, &step).await?;
-            save_refresh(&ms.refresh_token)?;
-            store_account(&app2, &c, &account).await?;
-            Ok(Some(account))
+            if !wanted() {
+                return Ok(None);
+            }
+            save_refresh(&account.uuid, &ms.refresh_token)?;
+            let _ = save_skin(&app2, &c, &account).await;
+            let s = change(&app2, |s| {
+                s.selected = account.uuid.clone();
+                match s.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
+                    Some(a) => *a = account,
+                    None => s.accounts.push(account),
+                }
+            })?;
+            Ok(Some(view(&app2, s)))
         }
         .await;
         if !wanted() {
             return;
         }
         match result {
-            Ok(Some(a)) => {
-                let _ = app2.emit("login-done", view(&app2, &a));
+            Ok(Some(all)) => {
+                let _ = app2.emit("login-done", all);
             }
             Ok(None) => {}
             Err(e) => {
@@ -361,7 +566,7 @@ pub async fn login_start(app: AppHandle, state: tauri::State<'_, LoginState>) ->
             }
         }
     });
-    Ok(shown)
+    Ok(url)
 }
 
 #[tauri::command]
@@ -370,18 +575,48 @@ pub fn login_cancel(state: tauri::State<'_, LoginState>) {
 }
 
 #[tauri::command]
-pub fn logout(app: AppHandle) -> Result<(), String> {
-    if let Ok(v) = vault() {
-        let _ = v.delete_credential();
-    }
-    if let Ok(dir) = data_dir(&app) {
-        let _ = std::fs::remove_file(dir.join("account.json"));
-        let _ = std::fs::remove_file(dir.join("skin.png"));
-    }
-    Ok(())
-}
-
-#[tauri::command]
 pub fn login_configured() -> bool {
     !CLIENT_ID.trim().is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_microsofts_answer() {
+        let ok = |r: &str| read_answer(r, "abc");
+        assert_eq!(ok("GET /?code=M.1%2B2&state=abc HTTP/1.1\r\n\r\n"), Some(Ok("M.1+2".into())));
+        assert!(matches!(ok("GET /?error=access_denied&state=abc HTTP/1.1\r\n"), Some(Err(e)) if e.contains("cancelled")));
+        // Not ours: wrong or missing secret, other pages, other methods, nonsense.
+        for r in ["GET /?code=x&state=abd HTTP/1.1", "GET /?code=x HTTP/1.1", "GET /favicon.ico HTTP/1.1", "POST /?code=x&state=abc HTTP/1.1", "GET /a?code=x&state=abc HTTP/1.1", "GET /?state=abc HTTP/1.1", ""] {
+            assert_eq!(ok(r), None, "{r}");
+        }
+    }
+
+    #[test]
+    fn hands_over_the_code_and_shows_a_page() {
+        tauri::async_runtime::block_on(async {
+            let (v4, v6, port) = listen().await.unwrap();
+            let _silent = TcpStream::connect(("127.0.0.1", port)).await.unwrap(); // a spare connection
+            let visit = tokio::spawn(async move {
+                let c = reqwest::Client::new();
+                let wrong = c.get(format!("http://127.0.0.1:{port}/?code=bad&state=no")).send().await.unwrap().status();
+                let r = c.get(format!("http://127.0.0.1:{port}/?code=good&state=s1")).send().await.unwrap();
+                (wrong.as_u16(), r.status().as_u16(), r.text().await.unwrap())
+            });
+            assert_eq!(wait_for_code(v4, v6, "s1", || true).await.unwrap(), Some("good".into()));
+            let (wrong, right, page) = visit.await.unwrap();
+            assert_eq!((wrong, right), (404, 200));
+            assert!(page.contains("go back to Nox") && !page.contains("good"));
+        });
+    }
+
+    #[test]
+    fn stops_when_cancelled() {
+        tauri::async_runtime::block_on(async {
+            let (v4, v6, _) = listen().await.unwrap();
+            assert_eq!(wait_for_code(v4, v6, "s", || false).await.unwrap(), None);
+        });
+    }
 }

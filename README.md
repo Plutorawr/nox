@@ -3,7 +3,7 @@
 A minimal, dark Minecraft: Java Edition launcher for Windows. One screen: your player, your profile, Play.
 
 ## About
-- **Sign-in:** players sign in with their own Microsoft account using Microsoft's device-code sign-in (they type a code on microsoft.com/link; Nox never sees their password). Nox then gets an Xbox Live and a Minecraft token and loads the player's profile and skin.
+- **Sign-in:** players sign in with their own Microsoft account on Microsoft's own page in their browser; Nox never sees their password. Several accounts can stay signed in, and one click switches between them. Nox then gets an Xbox Live and a Minecraft token and loads the player's profile and skin.
 - **Ownership:** playing requires signing in with an account that owns Minecraft: Java Edition. Nox has no way to play without a signed-in, owning account.
 - **Privacy:** the sign-in is kept in Windows Credential Manager on the player's PC. Nox has no servers, no analytics and sends nothing anywhere except Microsoft, Mojang and Modrinth (for mods).
 - **Small:** about 5 MB, built with Tauri (Rust + TypeScript).

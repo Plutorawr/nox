@@ -8,15 +8,14 @@ export interface AccountView {
   skin: string | null; // data: image, or null for no custom skin
 }
 
-export interface DeviceCode {
-  userCode: string;
-  verificationUri: string;
-  expiresIn: number;
+export interface Accounts {
+  selected: string; // uuid of the one who plays; empty when signed out
+  accounts: AccountView[];
 }
 
 export interface LoginEvents {
   step: (text: string) => void;
-  done: (account: AccountView) => void;
+  done: (all: Accounts) => void;
   failed: (message: string) => void;
 }
 
@@ -97,62 +96,68 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
 }
 
 // ---- pretend versions for the browser preview ----
-const FAKE_KEY = "nox.dev.account";
+const FAKE_KEY = "nox.dev.accounts";
+const fakeAccounts = (): Accounts => JSON.parse(localStorage.getItem(FAKE_KEY) ?? '{"selected":"","accounts":[]}');
+const storeFakeAccounts = (a: Accounts) => (localStorage.setItem(FAKE_KEY, JSON.stringify(a)), a);
 let fakeTimers: number[] = [];
+let offLogin: (() => void)[] = [];
 
 export const api = {
   async loginConfigured(): Promise<boolean> {
     return inTauri ? invoke<boolean>("login_configured") : true;
   },
 
-  async account(): Promise<AccountView | null> {
-    if (inTauri) return invoke<AccountView | null>("account_get");
-    const saved = localStorage.getItem(FAKE_KEY);
-    return saved ? JSON.parse(saved) : null;
+  async accounts(): Promise<Accounts> {
+    return inTauri ? invoke<Accounts>("accounts_get") : fakeAccounts();
   },
 
-  async refreshAccount(): Promise<AccountView | null> {
-    if (inTauri) return invoke<AccountView | null>("account_refresh");
-    return this.account();
+  /** Re-checks the selected account online (name or skin may have changed). */
+  async refreshAccount(): Promise<Accounts> {
+    return inTauri ? invoke<Accounts>("account_refresh") : fakeAccounts();
   },
 
-  async loginStart(on: LoginEvents): Promise<DeviceCode> {
+  async selectAccount(uuid: string): Promise<Accounts> {
+    return inTauri ? invoke<Accounts>("account_select", { uuid }) : storeFakeAccounts({ ...fakeAccounts(), selected: uuid });
+  },
+
+  /** Signs one account out. */
+  async removeAccount(uuid: string): Promise<Accounts> {
+    if (inTauri) return invoke<Accounts>("account_remove", { uuid });
+    const all = fakeAccounts();
+    const accounts = all.accounts.filter((a) => a.uuid !== uuid);
+    return storeFakeAccounts({ accounts, selected: all.selected === uuid ? (accounts[0]?.uuid ?? "") : all.selected });
+  },
+
+  /** Opens Microsoft's sign-in page in the browser; resolves with its address. */
+  async loginStart(on: LoginEvents): Promise<string> {
     if (inTauri) {
       const { listen } = await import("@tauri-apps/api/event");
-      const offs = await Promise.all([
+      offLogin.forEach((f) => f());
+      offLogin = await Promise.all([
         listen<string>("login-step", (e) => on.step(e.payload)),
-        listen<AccountView>("login-done", (e) => { offs.forEach((f) => f()); on.done(e.payload); }),
-        listen<string>("login-failed", (e) => { offs.forEach((f) => f()); on.failed(e.payload); }),
+        listen<Accounts>("login-done", (e) => on.done(e.payload)),
+        listen<string>("login-failed", (e) => on.failed(e.payload)),
       ]);
-      try {
-        return await invoke<DeviceCode>("login_start");
-      } catch (e) {
-        offs.forEach((f) => f());
-        throw e;
-      }
+      return invoke<string>("login_start");
     }
-    // Pretend: walk through the steps, then sign in as a demo player.
+    // Pretend: walk through the steps, then sign in as the next demo player.
     fakeTimers.forEach(clearTimeout);
     const steps = ["Signing in to Xbox Live", "Signing in to Minecraft", "Loading your profile"];
     fakeTimers = steps.map((s, i) => window.setTimeout(() => on.step(s), 2500 + i * 700));
     fakeTimers.push(
       window.setTimeout(() => {
-        const a: AccountView = { uuid: "00000000000000000000000000000000", name: "DemoPlayer", slim: false, skin: null };
-        localStorage.setItem(FAKE_KEY, JSON.stringify(a));
-        on.done(a);
+        const { accounts } = fakeAccounts();
+        const n = accounts.length + 1;
+        const uuid = String(Date.now());
+        on.done(storeFakeAccounts({ selected: uuid, accounts: [...accounts, { uuid, name: `DemoPlayer${n}`, slim: false, skin: null }] }));
       }, 2500 + steps.length * 700),
     );
-    return { userCode: "NOX-DEMO", verificationUri: "https://www.microsoft.com/link", expiresIn: 900 };
+    return "https://login.microsoftonline.com/";
   },
 
   async loginCancel(): Promise<void> {
     if (inTauri) return invoke("login_cancel");
     fakeTimers.forEach(clearTimeout);
-  },
-
-  async logout(): Promise<void> {
-    if (inTauri) return invoke("logout");
-    localStorage.removeItem(FAKE_KEY);
   },
 
   async profiles(): Promise<Profiles> {
@@ -277,10 +282,10 @@ export const api = {
     return { mods: storeFakeMods(profileId, list.filter((m) => !m.auto || needed.has(m.projectId))), missing };
   },
 
-  /** The skin shown when signed out (TatsuroTaira's), or null if it can't be had. */
+  /** The skin shown when signed out (Steve), or null if it can't be had. */
   async defaultSkin(): Promise<{ skin: string; slim: boolean } | null> {
     if (inTauri) return invoke<{ skin: string; slim: boolean }>("default_skin").catch(() => null);
-    return { skin: "https://textures.minecraft.net/texture/1ac6fdd16389af1de511377942823c361bbd7f5d0bb3331ffe6a1ddc16d7f753", slim: true };
+    return { skin: "https://textures.minecraft.net/texture/31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb", slim: false };
   },
 
   /** True in development builds, where an offline test player may play (never in releases). */
