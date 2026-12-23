@@ -47,7 +47,11 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **World:** time of day, weather, fog, sky colour, grading, block outline, hit colour, particles. Fog and sky pause while an Iris shader pack is on.
     - **Camera:** motion blur, zoom (C), cinematic, steady view, hurt shake, held item, swing speed. Motion blur and grading together cost about 11% FPS.
     - **Performance (FPS in a scene made for each one):** auto distance (view 16: 178 → 235), far details (150 armour stands and a wall of signs: 127 → 215), flat drops (260 dropped stacks: 104 → 152). Dropped after measuring: still textures (no gain) and steady FPS (no better than Minecraft's own limit).
-12. ⬜ **Lunar comparison, release.** Presets were dropped for now; revisit later.
+12. 🟡 **Lunar comparison, release.** Presets were dropped for now; revisit later.
+    - **First try (2026-12-23), not a fair result:** Nox 169 FPS (142 to 196, five runs), Lunar 163 (143 to 183, two runs), 1% low 54 and 53. Nox's own window was animating behind both games, so the numbers are low and noisy. Repeat with Nox closed, in turns L N N L L N, and keep full-screen control until Lunar's last run ends. Test world and scripts: `.tools/bench` (not in Git).
+    - **Fixed on the way:** Minecraft's speaker check froze the game for 50 to 220 ms (`SoundEngineMixin.java`): 10 freezes in four flights before, none in three after. The launcher's animations share one clock (`src/motion.ts`): about half a processor core on the main screen, 2% of one while Minecraft runs.
+    - **Ixeris** (Lunar has it) made no clear difference, so it's left out.
+    - **Left:** the rematch, trying out the fixes, the final installer.
 
 ## Not planned (on purpose)
 Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.
