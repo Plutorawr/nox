@@ -10,6 +10,13 @@ A minimal, dark Minecraft: Java Edition launcher for Windows. One screen: your p
 
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
+## Download
+1. Get `Nox_0.1.0_x64-setup.exe` from the [latest release](https://github.com/Plutorawr/nox/releases/latest) and run it.
+2. Windows may say "Windows protected your PC", because the installer isn't signed with a paid certificate. If you downloaded it from this page and want to go ahead, click **More info**, then **Run anyway**.
+3. Open Nox from the Start menu and sign in with the Microsoft account that owns Minecraft: Java Edition.
+
+Needs 64-bit Windows 10 or 11. The in-game bar (Right Shift) only works on Minecraft 1.21.11.
+
 ## Run it while developing
 The in-game bar is a small Minecraft mod in `mod/`. Build it once first, and again after changing it (needs a JDK 21 and Gradle unpacked in `.tools/`):
 
