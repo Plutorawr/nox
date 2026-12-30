@@ -52,6 +52,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **Fixed on the way:** Minecraft's speaker check froze the game for 50 to 220 ms (`SoundEngineMixin.java`): 10 freezes in four flights before, none in three after. The launcher's animations share one clock (`src/motion.ts`): about half a processor core on the main screen, 2% of one while Minecraft runs.
     - **Ixeris** (Lunar has it) made no clear difference, so it's left out.
     - **Released:** Nox 0.1.0 is public (2026-12-23): https://github.com/Plutorawr/nox/releases/tag/v0.1.0. Installed and tried with a real account first.
+    - **Released:** Nox 0.2.0 (2026-12-30): https://github.com/Plutorawr/nox/releases/tag/v0.2.0. Accounts, Nox Performance and the settings at every start.
     - **Left:** the rematch.
 13. ✅ **Nox Performance and PvP settings.** Done, measured and tested (2026-12-23, Ryzen 5 5600, RTX 3060, 1.21.11).
     - **Engine:** stays Sodium with the other speed mods, all unmodified from Modrinth. VulkanMod was tried and dropped: 620 FPS against 990 in flight, and Nox's grading and motion blur crash under it. Sodium's licence forbids using its code in a competing product; Nox's own features are original code.
