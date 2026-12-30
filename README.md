@@ -37,7 +37,7 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 npm run tauri build
 ```
 - App: `src-tauri\target\release\nox.exe`
-- Installer: `src-tauri\target\release\bundle\nsis\Nox_0.1.0_x64-setup.exe`
+- Installer: `src-tauri\target\release\bundle\nsis\Nox_0.2.0_x64-setup.exe`
 
 ## Where things are
 - `index.html`, `src/styles.css`: the one screen and its hover menus
