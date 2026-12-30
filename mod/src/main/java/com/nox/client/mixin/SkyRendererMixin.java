@@ -14,6 +14,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class SkyRendererMixin {
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void nox$sky(ClientLevel level, float part, Camera camera, SkyRenderState sky, CallbackInfo ci) {
-		sky.skyColor = World.skyColour(sky.skyColor);
+		World.sky(sky);
+	}
+
+	@Inject(method = { "renderSun", "renderMoon" }, at = @At("HEAD"), cancellable = true)
+	private void nox$sun(CallbackInfo ci) {
+		if (World.sunHidden()) ci.cancel();
 	}
 }

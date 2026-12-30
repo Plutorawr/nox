@@ -56,7 +56,7 @@ final class Config {
 		for (Module m : everything()) {
 			JsonObject o = new JsonObject();
 			o.addProperty("on", m.on);
-			if (m == Modules.KEYSTROKES || m == Modules.FPS || m == Modules.CPS) {
+			if (Hud.movable(m)) {
 				var at = new com.google.gson.JsonArray();
 				at.add(m.x);
 				at.add(m.y);

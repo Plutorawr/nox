@@ -49,6 +49,28 @@ final class Shapes {
 		return get("ring" + line, r * 2, r * 2, (x, y) -> white(circle(x, y, r, r, r) - circle(x, y, r, r, r - line)));
 	}
 
+	/** A white copy of only the outer edge of a picture. Returns the picture's size, or 0 if it can't be used. */
+	static int edge(Identifier to, Identifier picture) {
+		try (var in = Minecraft.getInstance().getResourceManager().open(picture); NativeImage from = NativeImage.read(in)) {
+			int size = from.getWidth();
+			// An animated picture is a tall strip: the first one counts.
+			if (from.getHeight() < size) return 0;
+			NativeImage image = new NativeImage(size, size, true);
+			for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+				if (solid(from, size, x, y) && !(solid(from, size, x - 1, y) && solid(from, size, x + 1, y) && solid(from, size, x, y - 1) && solid(from, size, x, y + 1))) image.setPixel(x, y, 0xFFFFFFFF);
+			}
+			Minecraft.getInstance().getTextureManager().register(to, new DynamicTexture(() -> "Nox " + to, image));
+			return size;
+		} catch (IOException e) {
+			Nox.LOG.warn("Couldn't read {}", picture, e);
+			return 0;
+		}
+	}
+
+	private static boolean solid(NativeImage image, int size, int x, int y) {
+		return x >= 0 && y >= 0 && x < size && y < size && image.getPixel(x, y) >>> 24 > 100;
+	}
+
 	/** Nox's logo: a ring that's thicker on the left. */
 	static Identifier logo(int size) {
 		double s = size / 24.0;

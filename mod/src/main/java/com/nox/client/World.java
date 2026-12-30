@@ -1,20 +1,16 @@
 package com.nox.client;
 
-import com.mojang.blaze3d.platform.NativeImage;
-import com.nox.client.mixin.OverlayTextureAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.fog.FogData;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.state.SkyRenderState;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import org.joml.Vector4f;
 
 import static com.nox.client.Modules.*;
 
-/** World modules: time, weather, fog, sky and the colour of hits. All of it is only a picture for you. */
+/** World modules: time, weather, fog, sky and brightness. All of it is only a picture for you. */
 public final class World {
-	private static final int NORMAL_HIT = 0xB2FF0000;
-	private static int hit = NORMAL_HIT;
 	/** An Iris shader pack draws its own fog and sky, so those two pause. */
 	public static boolean shaders;
 	private static int ticks;
@@ -23,22 +19,10 @@ public final class World {
 
 	static void tick(Minecraft mc) {
 		if (ticks++ % 20 == 0) shaders = shaderPack();
-		int want = HIT.on ? HIT_COLOUR.argb(1 - HIT_STRENGTH.get() / 100) : NORMAL_HIT;
-		if (want != hit) paintHits(mc, want);
 		if (mc.level != null && WEATHER.on && WEATHER_KIND.is("Thunder") && !mc.isPaused() && mc.level.random.nextInt(170) == 0) {
 			mc.level.setSkyFlashTime(3);
 			if (mc.player != null) mc.level.playLocalSound(mc.player.getX(), mc.player.getY() + 40, mc.player.getZ(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.WEATHER, 3, 0.8f + mc.level.random.nextFloat() * 0.2f, false);
 		}
-	}
-
-	/** Minecraft reads the red of a hit from the top half of a small picture. */
-	private static void paintHits(Minecraft mc, int argb) {
-		DynamicTexture t = ((OverlayTextureAccessor) mc.gameRenderer.overlayTexture()).nox$texture();
-		NativeImage image = t.getPixels();
-		if (image == null) return;
-		for (int y = 0; y < 8; y++) for (int x = 0; x < 16; x++) image.setPixel(x, y, argb);
-		t.upload();
-		hit = argb;
 	}
 
 	private static java.lang.reflect.Method inUse;
@@ -100,16 +84,40 @@ public final class World {
 		if (shaders || !FOG.on && !SKY.on) return normal;
 		// The chosen colour gets darker at night, as real fog does.
 		float light = Math.min(1, Math.max(normal.x, Math.max(normal.y, normal.z)) / 0.85f);
-		float amount = FOG.on ? 0.85f : 0.3f;
-		var c = FOG.on ? FOG_COLOUR : SKY_COLOUR;
+		float amount = FOG.on ? 0.85f : 0.6f;
+		var c = FOG.on ? FOG_COLOUR : SKY_HORIZON;
 		return new Vector4f(
 			normal.x + (c.r() * light - normal.x) * amount,
 			normal.y + (c.g() * light - normal.y) * amount,
 			normal.z + (c.b() * light - normal.z) * amount, normal.w);
 	}
 
-	public static int skyColour(int normal) {
-		if (!SKY.on || shaders) return normal;
+	public static void sky(SkyRenderState sky) {
+		if (!SKY.on || shaders) return;
+		sky.skyColor = skyColour(sky.skyColor);
+		if (!SKY_STARS.is("Normal")) sky.starBrightness = SKY_STARS.is("Always") ? Math.max(0.5f, sky.starBrightness) : 0;
+	}
+
+	public static boolean sunHidden() {
+		return SKY.on && !shaders && SKY_SUN.is("Hide");
+	}
+
+	private static float lastBrightness = -1;
+
+	/** True once after each change. Speed mods only watch the game's own setting and would keep the old brightness. */
+	public static boolean brightnessChanged() {
+		float now = GAMMA.on ? GAMMA_AMOUNT.get() : -1;
+		if (now == lastBrightness) return false;
+		lastBrightness = now;
+		return true;
+	}
+
+	/** Minecraft's own brightness goes from 0 to 1. */
+	public static Object brightness(Object normal) {
+		return GAMMA.on ? (Object) (GAMMA_AMOUNT.get() / 100.0) : normal;
+	}
+
+	private static int skyColour(int normal) {
 		float light = Math.min(1, Math.max(normal >> 16 & 255, Math.max(normal >> 8 & 255, normal & 255)) / 235f);
 		return Draw.mix(normal, 0xFF000000 | Draw.mix(0, SKY_COLOUR.rgb(), Math.max(0.07f, light)), 0.88f);
 	}

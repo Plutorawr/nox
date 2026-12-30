@@ -24,7 +24,14 @@ public final class View {
 		Speed.frame(dt);
 	}
 
+	/** The game's own setting stops at 110. */
+	public static Object fovSetting(Object normal) {
+		return WIDE.on ? (Object) Math.round(WIDE_FOV.get()) : normal;
+	}
+
 	public static float fov(float fov) {
+		// Speed effects come on top, and at 180 the picture would turn inside out.
+		if (WIDE.on) fov = Math.min(fov, 170);
 		return zoom == 1 ? fov : (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fov) / 2) / zoom));
 	}
 
@@ -57,7 +64,8 @@ public final class View {
 	static void tryOut(Module m) {
 		var p = Minecraft.getInstance().player;
 		if (p == null) return;
-		if (m == SHAKE) p.hurtTime = p.hurtDuration = 10;
+		// A hit from the side, where the old and the new style differ.
+		if (m == SHAKE) p.animateHurt(90);
 		// Only the picture of a swing: nothing is sent to the server.
 		if (m == SWING) {
 			p.swinging = true;

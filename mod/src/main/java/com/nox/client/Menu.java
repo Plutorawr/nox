@@ -429,7 +429,8 @@ public final class Menu extends Screen {
 		}
 		var key = Nox.keyOf(m);
 		if (key != null && !key.isUnbound()) {
-			String name = keyName(key);
+			// Short, so it stays clear of the icon.
+			String name = keyName(key).replace("LEFT ", "L ").replace("RIGHT ", "R ").replace("CONTROL", "CTRL");
 			int kh = d.px(22), kw = Math.max(kh, d.textWidth(name, Type.SMALL) + d.px(14)), kx = x + w - kw - d.px(9), ky = y + d.px(9);
 			d.round(kx, ky, kw, kh, d.px(5), Draw.alpha(Draw.BLACK, 0.62f));
 			d.centred(name, kx, kw, ky + d.px(15.5), Draw.TEXT, Type.SMALL);
@@ -567,8 +568,8 @@ public final class Menu extends Screen {
 	private void keys(Draw d) {
 		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = d.px(88);
 		float menu = d.fade;
-		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.CLEAN };
-		String[] names = { "Open Nox", "Zoom", "Clean screen" }, icons = { "menu-mods", "zoom", "clean" };
+		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.CLEAN, Nox.SPRINT };
+		String[] names = { "Open Nox", "Zoom", "Clean screen", "Toggle sprint" }, icons = { "menu-mods", "zoom", "clean", "sprint" };
 		for (int i = 0; i < all.length; i++) {
 			KeyMapping key = all[i];
 			float in = rise(i);
@@ -605,6 +606,8 @@ public final class Menu extends Screen {
 		if (key.isUnbound()) return null;
 		for (KeyMapping k : minecraft.options.keyMappings) {
 			// Debug keys only work together with F3, and the creative ones only in creative's inventory.
+			// Toggle sprint takes over the game's own sprint key, so sharing it is fine.
+			if (key == Nox.SPRINT && k == minecraft.options.keySprint) continue;
 			if (k == key || !k.same(key) || k.getCategory() == KeyMapping.Category.DEBUG || k.getCategory() == KeyMapping.Category.CREATIVE) continue;
 			return Component.translatable(k.getName()).getString();
 		}

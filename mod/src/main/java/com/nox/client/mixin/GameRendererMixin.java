@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.nox.client.Glass;
 import com.nox.client.Modules;
 import com.nox.client.Picture;
+import com.nox.client.Pvp;
 import com.nox.client.View;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -15,6 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GameRenderer.class)
@@ -38,6 +40,12 @@ abstract class GameRendererMixin {
 		if (Glass.draw()) ci.cancel();
 	}
 
+	@ModifyExpressionValue(method = { "getFov", "getProjectionMatrixForCulling" }, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;", ordinal = 0),
+		slice = @Slice(from = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;fov()Lnet/minecraft/client/OptionInstance;")))
+	private Object nox$fov(Object fov) {
+		return View.fovSetting(fov);
+	}
+
 	@ModifyReturnValue(method = "getFov", at = @At("RETURN"))
 	private float nox$zoom(float fov, Camera camera, float part, boolean world) {
 		return world ? View.fov(fov) : fov;
@@ -53,6 +61,11 @@ abstract class GameRendererMixin {
 
 	@ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
 	private Object nox$shake(Object tilt) {
-		return Modules.SHAKE.on ? (Double) tilt * Modules.SHAKE_AMOUNT.get() / 100 : tilt;
+		return Pvp.shake(tilt);
+	}
+
+	@ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;getHurtDir()F"))
+	private float nox$shakeDirection(float direction) {
+		return Pvp.hurtDirection(direction);
 	}
 }

@@ -21,20 +21,74 @@ public final class Modules {
 		return String.format(java.util.Locale.ROOT, "%02d:%02d", (int) hour % 24, (int) Math.round(hour % 1 * 60));
 	}
 
+	private static Choice shown(String key, String label, String start) {
+		return new Choice(key, label, start, "Hide", "Show");
+	}
+
+	// ---- PvP ----
+	public static final Choice SHAKE_STYLE = new Choice("style", "Style", "Old", "New", "Old");
+	public static final Range SHAKE_AMOUNT = percent("shake", "Shake", 0, 200, 100);
+	public static final Module SHAKE = new Module("shake", "Hurtcam", SHAKE_STYLE, SHAKE_AMOUNT).tried("Try it");
+	public static final Colour HIT_COLOUR = new Colour("colour", "Colour", 0xB9B4FF, 0xFF5C5C, 0xFFFFFF, 0x57E0C2, 0xFFC04D);
+	public static final Range HIT_STRENGTH = percent("amt", "Strength", 0, 100, 60);
+	public static final Module HIT = new Module("hit", "Damage tint", HIT_COLOUR, HIT_STRENGTH);
+	public static final Colour FOOD_COLOUR = new Colour("colour", "Colour", 0xFFC83D, 0xB9B4FF, 0xFFFFFF, 0x57E0C2, 0xFF5C5C);
+	public static final Module FOOD = new Module("food", "Saturation", FOOD_COLOUR);
+	public static final Choice SPRINT_STATUS = shown("show", "Status", "Show");
+	public static final Module SPRINT = new Module("sprint", "Toggle sprint", SPRINT_STATUS).at(0.45f, 0.02f);
+	public static final Choice BOX_WHO = new Choice("who", "Around", "Players", "Players", "Mobs too", "All");
+	public static final Range BOX_WIDTH = range("w", "Thickness", 1, 8, 1, 2, "%.0f");
+	public static final Range BOX_LINE = percent("line", "Line strength", 0, 100, 100);
+	public static final Range BOX_FILL = percent("fill", "Fill strength", 0, 100, 0);
+	public static final Colour BOX_COLOUR = new Colour("colour", "Colour", 0xFFFFFF, 0xB9B4FF, 0x57E0C2, 0xFF5C5C, 0xFFC04D);
+	public static final Colour BOX_AIMED = new Colour("aimed", "Aimed at", 0xFF5C5C, 0xFFFFFF, 0xB9B4FF, 0x57E0C2, 0xFFC04D);
+	public static final Choice BOX_EYES = shown("eyes", "Eye height", "Hide");
+	public static final Choice BOX_LOOK = shown("look", "Looking at", "Hide");
+	public static final Colour BOX_EXTRA = new Colour("extra", "Eyes and look", 0x57E0C2, 0xFFFFFF, 0xB9B4FF, 0xFF5C5C, 0xFFC04D);
+	public static final Module BOXES = new Module("boxes", "Hitboxes", BOX_WHO, BOX_WIDTH, BOX_LINE, BOX_FILL, BOX_COLOUR, BOX_AIMED, BOX_EYES, BOX_LOOK, BOX_EXTRA);
+	public static final Choice SHIELD_WHO = new Choice("who", "Shields of", "Everyone", "You", "Everyone");
+	public static final Range SHIELD_STRENGTH = percent("amt", "Strength", 10, 100, 60);
+	public static final Colour SHIELD_UP = new Colour("up", "Blocking", 0x4DE07A, 0x3FA9FF, 0xB9B4FF, 0xFFFFFF, 0xFFC04D);
+	public static final Colour SHIELD_RAISING = new Colour("raising", "Going up", 0xFFC04D, 0xFFFFFF, 0xB9B4FF, 0x3FA9FF, 0x4DE07A);
+	public static final Colour SHIELD_DOWN = new Colour("down", "Disabled", 0xFF4D4D, 0x8B7BFF, 0xFF7AB8, 0x000000, 0xFFC04D);
+	public static final Module SHIELD = new Module("shield", "Shield status", SHIELD_WHO, SHIELD_STRENGTH, SHIELD_UP, SHIELD_RAISING, SHIELD_DOWN);
+	public static final Range WIDE_FOV = range("fov", "Field of view", 30, 170, 1, 130, "%.0f");
+	public static final Module WIDE = new Module("wide", "FOV", WIDE_FOV);
+
 	// ---- Hud ----
+	public static final Choice EFFECT_LEVEL = shown("level", "Level", "Hide");
+	public static final Colour EFFECT_COLOUR = new Colour("colour", "Timer", 0xFFFFFF, 0xB9B4FF, 0x57E0C2, 0xFFC04D, 0xFF5C5C);
+	public static final Module EFFECTS = new Module("effects", "Status effects", EFFECT_LEVEL, EFFECT_COLOUR);
+	public static final Choice ARMOUR_WAY = new Choice("way", "Direction", "Down", "Down", "Across");
+	public static final Choice ARMOUR_VALUE = new Choice("value", "Durability", "Percent", "Percent", "Points", "Bar");
+	public static final Choice ARMOUR_HELD = shown("held", "Held item", "Hide");
+	public static final Range ARMOUR_SIZE = percent("size", "Size", 50, 200, 100);
+	public static final Module ARMOUR = new Module("armour", "Armour status", ARMOUR_WAY, ARMOUR_VALUE, ARMOUR_HELD, ARMOUR_SIZE).at(0.99f, 0.75f);
 	public static final Choice CROSS_SHAPE = new Choice("shape", "Shape", "Gap", "Cross", "Gap", "Dot", "Ring");
-	public static final Range CROSS_SIZE = range("size", "Size", 2, 14, 1, 6, "%.0f");
+	public static final Range CROSS_SIZE = range("size", "Size", 1, 20, 1, 6, "%.0f");
+	public static final Range CROSS_LINE = range("line", "Thickness", 1, 8, 1, 2, "%.0f");
+	public static final Range CROSS_GAP = range("gap", "Gap", 1, 14, 1, 3, "%.0f");
+	public static final Range CROSS_ALPHA = percent("alpha", "Strength", 10, 100, 100);
+	public static final Choice CROSS_EDGE = shown("edge", "Dark edge", "Hide");
 	public static final Colour CROSS_COLOUR = new Colour("colour", "Colour", 0xFFFFFF, 0xB9B4FF, 0x57E0C2, 0xFF5C5C, 0xFFC04D);
-	public static final Module CROSSHAIR = new Module("cross", "Crosshair", CROSS_SHAPE, CROSS_SIZE, CROSS_COLOUR);
+	public static final Module CROSSHAIR = new Module("cross", "Crosshair", CROSS_SHAPE, CROSS_SIZE, CROSS_LINE, CROSS_GAP, CROSS_ALPHA, CROSS_EDGE, CROSS_COLOUR);
 
 	public static final Range KEYS_SIZE = percent("size", "Size", 60, 150, 100);
 	public static final Module KEYSTROKES = new Module("keys", "Keystrokes", KEYS_SIZE).at(0.01f, 0.12f);
 	public static final Module FPS = new Module("fps", "FPS counter").at(0.01f, 0.02f);
 	public static final Module CPS = new Module("cps", "CPS counter").at(0.12f, 0.02f);
+	public static final Module PING = new Module("ping", "Ping counter").at(0.23f, 0.02f);
+	public static final Choice COORDS_WAY = new Choice("way", "Direction", "Across", "Down", "Across");
+	public static final Choice COORDS_FACING = shown("facing", "Facing", "Show");
+	public static final Module COORDS = new Module("coords", "Coordinates", COORDS_WAY, COORDS_FACING).at(0.01f, 0.5f);
 	public static final Choice CLEAN_CROSS = new Choice("cross", "Crosshair", "Hide", "Hide", "Keep");
 	public static final Module CLEAN = new Module("clean", "Clean screen", CLEAN_CROSS);
 
-	// ---- World ----
+	// ---- Camera and world ----
+	public static final Range VIVID_AMOUNT = percent("amt", "Saturation", 0, 300, 140);
+	public static final Module VIVID = new Module("vivid", "Colour saturation", VIVID_AMOUNT);
+	public static final Range GAMMA_AMOUNT = range("amt", "Brightness", 0, 1500, 50, 1000, "%.0f%%");
+	public static final Module GAMMA = new Module("gamma", "Gamma", GAMMA_AMOUNT);
 	public static final Range TIME_HOUR = new Range("hour", "Hour", 0, 24, 0.25, 18, Modules::clock);
 	public static final Module TIME = new Module("time", "Time of day", TIME_HOUR);
 	public static final Choice WEATHER_KIND = new Choice("kind", "Weather", "Rain", "Clear", "Rain", "Thunder");
@@ -43,24 +97,21 @@ public final class Modules {
 	public static final Colour FOG_COLOUR = new Colour("colour", "Colour", 0xDFE6F2, 0xF2B48C, 0xE8A9D8, 0x9FB4FF, 0x7D8A99);
 	public static final Module FOG = new Module("fog", "Fog", FOG_THICK, FOG_COLOUR);
 	public static final Colour SKY_COLOUR = new Colour("colour", "Colour", 0x8B7BFF, 0xFF9EC7, 0xFFB06B, 0x4FC3D9, 0x2B3A8C);
-	public static final Module SKY = new Module("sky", "Sky colour", SKY_COLOUR);
-	public static final Range GRADE_SATURATION = percent("sat", "Saturation", 0, 200, 120);
+	public static final Colour SKY_HORIZON = new Colour("horizon", "Horizon", 0xFFB0D9, 0x8B7BFF, 0xFFB06B, 0x4FC3D9, 0x2B3A8C);
+	public static final Choice SKY_STARS = new Choice("stars", "Stars", "Normal", "Normal", "Always", "Never");
+	public static final Choice SKY_SUN = shown("sun", "Sun and moon", "Show");
+	public static final Module SKY = new Module("sky", "Sky", SKY_COLOUR, SKY_HORIZON, SKY_STARS, SKY_SUN);
 	public static final Range GRADE_CONTRAST = percent("con", "Contrast", 50, 150, 110);
 	public static final Range GRADE_BRIGHTNESS = percent("bri", "Brightness", 70, 130, 100);
 	public static final Range GRADE_TINT = percent("tint", "Tint strength", 0, 100, 25);
 	public static final Colour GRADE_COLOUR = new Colour("colour", "Tint", 0xFF9A4D, 0xFF7AB8, 0x8B7BFF, 0x3FA9FF, 0x4DD6A0);
-	public static final Module GRADING = new Module("grade", "Grading", GRADE_SATURATION, GRADE_CONTRAST, GRADE_BRIGHTNESS, GRADE_TINT, GRADE_COLOUR);
+	public static final Module GRADING = new Module("grade", "Grading", GRADE_CONTRAST, GRADE_BRIGHTNESS, GRADE_TINT, GRADE_COLOUR);
 	public static final Range OUTLINE_WIDTH = range("w", "Thickness", 1, 6, 1, 3, "%.0f");
 	public static final Colour OUTLINE_COLOUR = new Colour("colour", "Colour", 0xFFFFFF, 0xB9B4FF, 0x000000, 0x57E0C2, 0xFFC04D);
 	public static final Module OUTLINE = new Module("outline", "Block outline", OUTLINE_WIDTH, OUTLINE_COLOUR);
-	public static final Colour HIT_COLOUR = new Colour("colour", "Colour", 0xB9B4FF, 0xFF5C5C, 0xFFFFFF, 0x57E0C2, 0xFFC04D);
-	public static final Range HIT_STRENGTH = percent("amt", "Strength", 10, 100, 60);
-	public static final Module HIT = new Module("hit", "Hit colour", HIT_COLOUR, HIT_STRENGTH);
 	public static final Range PARTICLE_AMOUNT = range("amt", "Amount", 0, 300, 10, 200, "%.0f%%");
 	public static final Range PARTICLE_SIZE = percent("size", "Size", 50, 200, 100);
 	public static final Module PARTICLES = new Module("parts", "Particles", PARTICLE_AMOUNT, PARTICLE_SIZE);
-
-	// ---- Camera ----
 	public static final Range BLUR_STRENGTH = percent("amt", "Strength", 5, 100, 50);
 	public static final Module BLUR = new Module("blur", "Motion blur", BLUR_STRENGTH);
 	public static final Range ZOOM_AMOUNT = range("amt", "Zoom", 2, 10, 0.5, 4, "%.1f×");
@@ -69,8 +120,6 @@ public final class Modules {
 	public static final Range CINEMATIC_AMOUNT = percent("amt", "Smoothness", 5, 100, 50);
 	public static final Module CINEMATIC = new Module("cine", "Cinematic", CINEMATIC_AMOUNT);
 	public static final Module STEADY_VIEW = new Module("fov", "Steady view");
-	public static final Range SHAKE_AMOUNT = percent("amt", "Shake", 0, 100, 0);
-	public static final Module SHAKE = new Module("shake", "Hurt shake", SHAKE_AMOUNT).tried("Try it");
 	public static final Range ITEM_X = range("x", "Left / right", -50, 50, 1, 10, "%+.0f");
 	public static final Range ITEM_Y = range("y", "Down / up", -50, 50, 1, -10, "%+.0f");
 	public static final Range ITEM_SIZE = percent("size", "Size", 40, 150, 75);
@@ -102,9 +151,9 @@ public final class Modules {
 
 	static {
 		List<Group> groups = List.of(
-			new Group("Hud", List.of(CROSSHAIR, KEYSTROKES, FPS, CPS, CLEAN)),
-			new Group("World", List.of(TIME, WEATHER, FOG, SKY, GRADING, OUTLINE, HIT, PARTICLES)),
-			new Group("Camera", List.of(BLUR, ZOOM, CINEMATIC, STEADY_VIEW, SHAKE, ITEM, SWING)),
+			new Group("PvP", List.of(SHAKE, HIT, FOOD, SPRINT, BOXES, SHIELD, WIDE)),
+			new Group("Hud", List.of(EFFECTS, ARMOUR, CROSSHAIR, KEYSTROKES, FPS, PING, CPS, COORDS, CLEAN)),
+			new Group("Camera and world", List.of(VIVID, GAMMA, SKY, BLUR, ZOOM, CINEMATIC, STEADY_VIEW, ITEM, SWING, TIME, WEATHER, FOG, GRADING, OUTLINE, PARTICLES)),
 			new Group("Performance", List.of(AUTO_DISTANCE, FAR_DETAILS, FLAT_DROPS, FLAT_ITEMS, CALM)));
 		ALL = groups.stream().flatMap(g -> g.modules().stream()).toList();
 		GROUPS = Stream.concat(Stream.of(new Group("All", ALL)), groups.stream()).toList();

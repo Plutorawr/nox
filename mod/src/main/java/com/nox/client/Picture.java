@@ -19,7 +19,7 @@ import java.util.OptionalInt;
 
 import static com.nox.client.Modules.*;
 
-/** Motion blur and colour grading. Runs after the world and before the HUD, so text stays sharp. */
+/** Motion blur, colour saturation and grading. Runs after the world and before the HUD, so text stays sharp. */
 public final class Picture {
 	private static final RenderPipeline BLEND = pipeline("blend", "NowSampler", "BeforeSampler");
 	private static final RenderPipeline GRADE = pipeline("grade", "NowSampler");
@@ -41,7 +41,8 @@ public final class Picture {
 	}
 
 	public static void draw() {
-		if (!BLUR.on && !GRADING.on) {
+		boolean colours = GRADING.on || VIVID.on;
+		if (!BLUR.on && !colours) {
 			free();
 			return;
 		}
@@ -63,12 +64,12 @@ public final class Picture {
 		CommandEncoder gpu = RenderSystem.getDevice().createCommandEncoder();
 		try (GpuBuffer.MappedView view = gpu.mapBuffer(values.currentBuffer(), false, true)) {
 			Std140Builder.intoBuffer(view.data())
-				.putVec4(GRADE_COLOUR.r(), GRADE_COLOUR.g(), GRADE_COLOUR.b(), GRADE_TINT.get() / 100)
-				.putVec4(GRADE_SATURATION.get() / 100, GRADE_CONTRAST.get() / 100, GRADE_BRIGHTNESS.get() / 100, keep);
+				.putVec4(GRADE_COLOUR.r(), GRADE_COLOUR.g(), GRADE_COLOUR.b(), GRADING.on ? GRADE_TINT.get() / 100 : 0)
+				.putVec4(VIVID.on ? VIVID_AMOUNT.get() / 100 : 1, GRADING.on ? GRADE_CONTRAST.get() / 100 : 1, GRADING.on ? GRADE_BRIGHTNESS.get() / 100 : 1, keep);
 		}
 		if (BLUR.on) pass(gpu, BLEND, main, before, work);
 		else copy(gpu, main, work);
-		if (GRADING.on) pass(gpu, GRADE, work, null, main);
+		if (colours) pass(gpu, GRADE, work, null, main);
 		else copy(gpu, work, main);
 		RenderTarget swap = before;
 		before = work;

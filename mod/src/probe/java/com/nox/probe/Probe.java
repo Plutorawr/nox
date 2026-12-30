@@ -210,6 +210,14 @@ public class Probe implements ClientModInitializer {
 		}
 		if (s.has("swing")) mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
 		if (s.has("anim")) log(String.format("anim %.2f", mc.player.getAttackAnim(1)));
+		if (s.has("camera")) mc.options.setCameraType(net.minecraft.client.CameraType.values()[s.get("camera").getAsInt()]);
+		if (s.has("slot")) mc.player.getInventory().setSelectedSlot(s.get("slot").getAsInt());
+		if (s.has("cooldown")) mc.player.getCooldowns().addCooldown(mc.player.getOffhandItem(), s.get("cooldown").getAsInt());
+		if (s.has("reset")) net.minecraft.client.KeyMapping.releaseAll();
+		if (s.has("state")) {
+			var p = mc.player;
+			log(String.format("state %s: sprinting=%s speed=%.3f food=%d sat=%.1f using=%s blocking=%s hurt=%d health=%.1f effects=%d gui=%s", s.get("state").getAsString(), p.isSprinting(), p.getDeltaMovement().horizontalDistance(), p.getFoodData().getFoodLevel(), p.getFoodData().getSaturationLevel(), p.isUsingItem(), p.isBlocking(), p.hurtTime, p.getHealth(), p.getActiveEffects().size(), mc.getWindow().getGuiScale()));
+		}
 		if (s.has("quit")) mc.stop();
 		wait = s.has("wait") ? s.get("wait").getAsInt() : 0;
 	}
