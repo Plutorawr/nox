@@ -18,7 +18,7 @@ public final class View {
 		long now = System.nanoTime();
 		float dt = Math.min(0.1f, (now - last) / 1e9f);
 		last = now;
-		float to = ZOOM.on && (Nox.ZOOM.isDown() || Bar.trying(ZOOM)) ? ZOOM_AMOUNT.get() : 1;
+		float to = ZOOM.on && (Nox.ZOOM.isDown() || Menu.trying(ZOOM)) ? ZOOM_AMOUNT.get() : 1;
 		zoom = ZOOM_EASE.is("Instant") ? to : zoom + (to - zoom) * (1 - (float) Math.exp(-dt * 12));
 		if (Math.abs(zoom - 1) < 0.002f && to == 1) zoom = 1;
 		Speed.frame(dt);
@@ -49,9 +49,9 @@ public final class View {
 		return out;
 	}
 
-	/** How far left the held item moves so the bar doesn't cover it. */
+	/** How far left the held item moves so a module's settings don't cover it. */
 	public static float aside() {
-		return Bar.openness() * 0.52f;
+		return Menu.aside() * 0.45f;
 	}
 
 	static void tryOut(Module m) {

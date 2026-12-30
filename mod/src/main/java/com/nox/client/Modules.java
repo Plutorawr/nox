@@ -90,6 +90,11 @@ public final class Modules {
 	public static final Range CALM_LIMIT = range("max", "Most at once", 500, 8000, 500, 2000, "%.0f");
 	public static final Module CALM = new Module("calm", "Calm particles", CALM_LIMIT).standard();
 
+	// ---- the menu itself: not in the list, but saved with the rest ----
+	public static final Range MENU_DARK = percent("dark", "Darkness", 20, 95, 45);
+	public static final Range MENU_BLUR = range("blur", "Blur", 0, 20, 1, 14, "%.0f");
+	public static final Module MENU = new Module("menu", "Menu", MENU_DARK, MENU_BLUR);
+
 	public record Group(String name, List<Module> modules) {}
 
 	public static final List<Group> GROUPS;

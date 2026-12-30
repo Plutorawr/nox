@@ -15,10 +15,10 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 2. Windows may say "Windows protected your PC", because the installer isn't signed with a paid certificate. If you downloaded it from this page and want to go ahead, click **More info**, then **Run anyway**.
 3. Open Nox from the Start menu and sign in with the Microsoft account that owns Minecraft: Java Edition.
 
-Needs 64-bit Windows 10 or 11. The in-game bar (Right Shift) only works on Minecraft 1.21.11.
+Needs 64-bit Windows 10 or 11. The in-game menu (Right Shift) only works on Minecraft 1.21.11.
 
 ## Run it while developing
-The in-game bar is a small Minecraft mod in `mod/`. Build it once first, and again after changing it (needs a JDK 21 and Gradle unpacked in `.tools/`):
+The in-game menu is a small Minecraft mod in `mod/`. Build it once first, and again after changing it (needs a JDK 21 and Gradle unpacked in `.tools/`):
 
 ```powershell
 npm run mod
@@ -45,10 +45,10 @@ npm run tauri build
 - `src/poster.ts`: the giant profile name
 - `src/figure.ts`, `src/turntable.ts`, `src/idle.ts`: the 3D player, its lighting and its movement
 - `src/data.ts`: pretend mods for the browser preview
-- `mod/`: the in-game bar and its modules (Java, Minecraft 1.21.11)
+- `mod/`: the in-game menu and its modules (Java, Minecraft 1.21.11)
 - `src-tauri/`: the Rust side (window, later: login, downloads, launching)
 
 ## Status
-Profiles, Fabric, mods, automatic speed mods and the in-game bar (Right Shift, Minecraft 1.21.11) work. Microsoft sign-in works: Mojang approved Nox on 2026-12-23 ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). See [PLAN.md](PLAN.md) for what's next.
+Profiles, Fabric, mods, automatic speed mods and the in-game menu (Right Shift, Minecraft 1.21.11) work. Microsoft sign-in works: Mojang approved Nox on 2026-12-23 ([MICROSOFT-SETUP.md](MICROSOFT-SETUP.md)). See [PLAN.md](PLAN.md) for what's next.
 
 In the browser preview (`npm run dev`), sign-in is simulated so the screens can be tried.

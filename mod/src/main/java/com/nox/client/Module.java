@@ -2,7 +2,7 @@ package com.nox.client;
 
 import java.util.List;
 
-/** Something that can be switched on in the bar. Switched off, it changes nothing. */
+/** Something that can be switched on in the menu. Switched off, it changes nothing. */
 public final class Module {
 	public final String id, name;
 	public final List<Setting> settings;
@@ -16,7 +16,7 @@ public final class Module {
 		this.settings = List.of(settings);
 	}
 
-	/** A button in the settings that shows the effect while the bar is open. */
+	/** A button in the settings that shows the effect while the menu is open. */
 	public String tryLabel;
 
 	Module tried(String label) {

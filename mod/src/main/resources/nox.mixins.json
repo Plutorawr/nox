@@ -19,6 +19,7 @@
     "MouseHandlerMixin",
     "OverlayTextureAccessor",
     "ParticleEngineMixin",
+    "ScreenRectangleMixin",
     "SingleQuadParticleMixin",
     "SkyRendererMixin",
     "SoundEngineMixin",

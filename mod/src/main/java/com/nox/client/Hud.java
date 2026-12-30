@@ -11,11 +11,11 @@ import static com.nox.client.Modules.*;
 
 /** The counters, the keystrokes and the crosshair. */
 public final class Hud {
-	private static final int BACK = 0x990A0A0F;
+	private static final int BACK = 0x8C07070A;
 	private static final Module[] MOVABLE = { FPS, CPS, KEYSTROKES };
 	private static final ArrayDeque<Long> clicks = new ArrayDeque<>();
-	/** The bar while it slides out after closing. */
-	static Bar leaving;
+	/** The menu while it fades away after closing. */
+	static Menu leaving;
 
 	private Hud() {}
 
@@ -32,21 +32,39 @@ public final class Hud {
 
 	public static void render(GuiGraphics g) {
 		Minecraft mc = Minecraft.getInstance();
-		boolean open = mc.screen instanceof Bar;
+		if (mc.screen != null) leaving = null;
+		// While they're being moved, the menu draws the counters on top of itself.
+		if (mc.screen instanceof Menu menu && menu.arranging()) return;
 		if (!FPS.on && !CPS.on && !KEYSTROKES.on && leaving == null) return;
 		Draw d = new Draw(g);
+		widgets(d, null, -1, -1);
+		if (leaving != null && !leaving.drawLeaving(d)) {
+			leaving = null;
+			Glass.free();
+		}
+		d.end();
+	}
+
+	/** Draws the counters; with a mouse position also the edges to grab them by. False if none is on. */
+	static boolean widgets(Draw d, Module held, double mx, double my) {
+		Minecraft mc = Minecraft.getInstance();
+		boolean any = false;
+		Module over = held != null ? held : mx < 0 ? null : at(d, mx, my);
 		for (Module m : MOVABLE) {
 			if (!m.on) continue;
+			any = true;
 			int[] r = place(d, m);
 			if (m == KEYSTROKES) keys(d, mc, r[0], r[1]);
 			else {
-				d.fill(r[0], r[1], r[2], r[3], BACK);
-				d.centred(label(mc, m), r[0], r[2], r[1] + d.px(20), Draw.TEXT, false);
+				d.round(r[0], r[1], r[2], r[3], d.px(5), BACK);
+				d.centred(label(mc, m), r[0], r[2], r[1] + d.px(20), Draw.TEXT, Draw.Type.TEXT);
 			}
-			if (open) d.frame(r[0] - d.px(4), r[1] - d.px(4), r[2] + d.px(8), r[3] + d.px(8), Math.max(1, d.px(1)), Draw.alpha(Draw.ACCENT, 0.8f));
+			if (mx < 0) continue;
+			int out = d.px(5), line = Math.max(1, d.px(1.5));
+			if (m == over) d.outline(r[0] - out, r[1] - out, r[2] + out * 2, r[3] + out * 2, d.px(9), Math.max(2, line), Draw.ACCENT);
+			else d.dashes(r[0] - out, r[1] - out, r[2] + out * 2, r[3] + out * 2, line, 0x8CFFFFFF);
 		}
-		if (leaving != null && !open && !leaving.drawLeaving(d)) leaving = null;
-		d.end();
+		return any;
 	}
 
 	private static String label(Minecraft mc, Module m) {
@@ -62,17 +80,16 @@ public final class Hud {
 			h = d.px((36 * 3 + 20 + 4 * 3) * s);
 		} else {
 			// Steady width: digits changing shouldn't make the box jump.
-			w = Math.max(d.px(76), d.textWidth(label(Minecraft.getInstance(), m), false) + d.px(20));
+			w = Math.max(d.px(76), d.textWidth(label(Minecraft.getInstance(), m), Draw.Type.TEXT) + d.px(20));
 			h = d.px(30);
 		}
-		// Counters under the open bar wait beside it, so they can still be seen and dragged.
+		// Counters under a module's settings wait beside them while those are used, so they can still be seen.
 		return new int[] { Math.min(Math.round(m.x * (d.width - w)), beside(d, w)), Math.round(m.y * (d.height - h)), w, h };
 	}
 
-	/** The furthest right a counter of this width can be: the screen's edge, or the bar's while that's open. */
-	static int beside(Draw d, int w) {
-		float open = Bar.openness();
-		return d.width - w - Math.round((d.px(Bar.WIDTH) + d.px(12)) * open);
+	/** The furthest right a counter of this width can be. */
+	private static int beside(Draw d, int w) {
+		return d.width - w - Math.round(Menu.panelWidth(d) * Menu.aside());
 	}
 
 	/** The counter under the mouse, if any. */
@@ -97,16 +114,16 @@ public final class Hud {
 		key(d, o.keyUse, x + half + gap, y + step * 2, half, size);
 		int bar = y + step * 3, h = d.px(20 * s);
 		boolean down = o.keyJump.isDown();
-		d.fill(x, bar, all, h, down ? Draw.ACCENT : BACK);
+		d.round(x, bar, all, h, d.px(5 * s), down ? Draw.ACCENT : BACK);
 		d.fill(x + (all - d.px(40 * s)) / 2, bar + h / 2 - 1, d.px(40 * s), Math.max(2, d.px(2 * s)), down ? Draw.INK : Draw.TEXT);
 	}
 
 	private static void key(Draw d, KeyMapping k, int x, int y, int w, int h) {
 		boolean down = k.isDown();
-		d.fill(x, y, w, h, down ? Draw.ACCENT : BACK);
+		d.round(x, y, w, h, d.px(5 * KEYS_SIZE.get() / 100), down ? Draw.ACCENT : BACK);
 		String name = k.saveString().equals("key.mouse.left") ? "L" : k.saveString().equals("key.mouse.right") ? "R" : k.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
 		if (name.length() > 3) name = name.substring(0, 3);
-		d.centred(name, x, w, y + h / 2 + d.px(5), down ? Draw.INK : Draw.TEXT, false);
+		d.centred(name, x, w, y + h / 2 + d.px(5), down ? Draw.INK : Draw.TEXT, Draw.Type.TEXT);
 	}
 
 	/** Draws the chosen crosshair in the middle of the screen. */

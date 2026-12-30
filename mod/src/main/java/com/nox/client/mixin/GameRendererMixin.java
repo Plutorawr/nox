@@ -2,6 +2,7 @@ package com.nox.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.nox.client.Glass;
 import com.nox.client.Modules;
 import com.nox.client.Picture;
 import com.nox.client.View;
@@ -30,6 +31,11 @@ abstract class GameRendererMixin {
 	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;doEntityOutline()V", shift = At.Shift.AFTER))
 	private void nox$picture(DeltaTracker time, boolean world, CallbackInfo ci) {
 		Picture.draw();
+	}
+
+	@Inject(method = "processBlurEffect", at = @At("HEAD"), cancellable = true)
+	private void nox$glass(CallbackInfo ci) {
+		if (Glass.draw()) ci.cancel();
 	}
 
 	@ModifyReturnValue(method = "getFov", at = @At("RETURN"))

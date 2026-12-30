@@ -1,4 +1,4 @@
-//! Nox's own Minecraft mod: the in-game bar and its modules. The built mod
+//! Nox's own Minecraft mod: the in-game menu and its modules. The built mod
 //! (from `mod/`) ships inside Nox and only fits one Minecraft version.
 
 use crate::{launcher::system, perf};
@@ -10,7 +10,7 @@ const GAME: &str = "1.21.11";
 /// The mod needs Fabric API to load its pictures and add its keys.
 const NEEDS: perf::Pack = perf::Pack { folder: "ingame", mods: &[("fabric-api", "Fabric API")] };
 
-/// The files to add for a version: none when the bar doesn't exist for it.
+/// The files to add for a version: none when the menu doesn't exist for it.
 pub async fn prepare(app: &AppHandle, game: &str) -> Vec<PathBuf> {
     if game != GAME {
         return vec![];

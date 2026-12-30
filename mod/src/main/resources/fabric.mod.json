@@ -3,7 +3,7 @@
 	"id": "nox",
 	"version": "${version}",
 	"name": "Nox",
-	"description": "Nox's in-game bar: looks for clips, HUD and speed modules.",
+	"description": "Nox's in-game menu: looks for clips, HUD and speed modules.",
 	"authors": ["Plutorawr"],
 	"environment": "client",
 	"entrypoints": { "client": ["com.nox.client.Nox"] },

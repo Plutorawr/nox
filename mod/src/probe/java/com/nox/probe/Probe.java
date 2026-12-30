@@ -3,7 +3,7 @@ package com.nox.probe;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.nox.client.Bar;
+import com.nox.client.Menu;
 import com.nox.client.Module;
 import com.nox.client.Modules;
 import com.nox.client.Setting;
@@ -190,6 +190,7 @@ public class Probe implements ClientModInitializer {
 			mc.options.pauseOnLostFocus = false;
 		}
 		if (s.has("key") && mc.screen != null) mc.screen.keyPressed(new net.minecraft.client.input.KeyEvent(s.get("key").getAsInt(), 0, 0));
+		if (s.has("type") && mc.screen != null) for (int c : s.get("type").getAsString().codePoints().toArray()) mc.screen.charTyped(new net.minecraft.client.input.CharacterEvent(c, 0));
 		// One mouse movement of 100, then where the view points after each of 40 pictures 1/60 s apart.
 		if (s.has("look")) {
 			Class<?> c = net.minecraft.client.MouseHandler.class;
@@ -243,7 +244,7 @@ public class Probe implements ClientModInitializer {
 		}
 		static void off() { for (Module m : Modules.ALL) m.on = false; }
 		static void on(String id) { module(id).on = true; }
-		static void bar(Minecraft mc) { mc.setScreen(new Bar()); }
+		static void bar(Minecraft mc) { mc.setScreen(new Menu()); }
 		static void set(String id, String key, com.google.gson.JsonElement v) {
 			for (Setting x : module(id).settings) {
 				if (!x.key.equals(key)) continue;

@@ -11,13 +11,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-/** Saves the bar's choices. Nox passes one file for all profiles; without Nox it's in the config folder. */
+/** Saves the menu's choices. Nox passes one file for all profiles; without Nox it's in the config folder. */
 final class Config {
 	private static final Path FILE = System.getProperty("nox.modules") != null
 		? Path.of(System.getProperty("nox.modules"))
 		: FabricLoader.getInstance().getConfigDir().resolve("nox-modules.json");
 
 	private Config() {}
+
+	private static Iterable<Module> everything() {
+		return java.util.stream.Stream.concat(Modules.ALL.stream(), java.util.stream.Stream.of(Modules.MENU))::iterator;
+	}
 
 	static void load() {
 		if (!Files.isRegularFile(FILE)) return;
@@ -28,7 +32,7 @@ final class Config {
 			Nox.LOG.warn("Couldn't read {}, using the standard settings", FILE, e);
 			return;
 		}
-		for (Module m : Modules.ALL) {
+		for (Module m : everything()) {
 			// One damaged entry shouldn't lose the rest.
 			try {
 				if (!(all.get(m.id) instanceof JsonObject o)) continue;
@@ -49,7 +53,7 @@ final class Config {
 
 	static void save() {
 		JsonObject all = new JsonObject();
-		for (Module m : Modules.ALL) {
+		for (Module m : everything()) {
 			JsonObject o = new JsonObject();
 			o.addProperty("on", m.on);
 			if (m == Modules.KEYSTROKES || m == Modules.FPS || m == Modules.CPS) {
