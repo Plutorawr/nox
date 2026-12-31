@@ -519,6 +519,8 @@ public final class Menu extends Screen {
 					}
 				}
 				case Choice c -> {
+					String note = c.note.get();
+					d.text(note, left + inner - d.textWidth(note, Type.TEXT), y + d.px(13), Draw.TEXT, Type.TEXT);
 					int gap = d.px(4), n = c.options.size(), bh = d.px(34);
 					// All in one size: the smaller one if a word needs it.
 					var type = c.options.stream().anyMatch(o -> d.textWidth(o, Type.TEXT) > (inner + gap) / n - gap - d.px(8)) ? Type.SMALL : Type.TEXT;

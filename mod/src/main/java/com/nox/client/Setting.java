@@ -64,6 +64,8 @@ public abstract sealed class Setting {
 	public static final class Choice extends Setting {
 		public final List<String> options;
 		private String value;
+		/** Shown on the right of the name, for a choice that leads to a number. */
+		java.util.function.Supplier<String> note = () -> "";
 
 		Choice(String key, String label, String start, String... options) {
 			super(key, label);

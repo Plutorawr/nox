@@ -227,6 +227,7 @@ public class Probe implements ClientModInitializer {
 		}
 		if (s.has("spin")) spin = s.get("spin").getAsDouble();
 		if (s.has("own")) mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES, net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
+		if (s.has("blur")) log("blur " + ((Setting.Choice) Nox.module("blur").settings.get(0)).get() + " " + Nox.note() + " fps=" + mc.getFps());
 		if (s.has("overlay")) mc.debugEntries.toggleDebugOverlay();
 		if (s.has("clicks")) for (int i = 0; i < s.get("clicks").getAsInt(); i++) com.nox.client.Hud.clicked(i % 3 == 0 ? 1 : 0);
 		if (s.has("reset")) net.minecraft.client.KeyMapping.releaseAll();
@@ -265,6 +266,11 @@ public class Probe implements ClientModInitializer {
 		static Module module(String id) {
 			for (Module m : Modules.ALL) if (m.id.equals(id)) return m;
 			throw new IllegalArgumentException(id);
+		}
+		static String note() throws Exception {
+			var f = Setting.Choice.class.getDeclaredField("note");
+			f.setAccessible(true);
+			return (String) ((java.util.function.Supplier<?>) f.get(module("blur").settings.get(0))).get();
 		}
 		static void off() { for (Module m : Modules.ALL) m.on = false; }
 		static void on(String id) { module(id).on = true; }

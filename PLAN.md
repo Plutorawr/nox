@@ -76,6 +76,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
         - HUD: counters start top left below each other, Toggle sprint bottom left, armour right of the hotbar and drawn with the hotbar's own picture. "Move HUD" has a Reset button. Every counter has background settings (`Back.java`).
         - Crosshair: 16 presets in our own drawings (`Crosshair.java`), after the shapes most common in other clients and YouTube packs; lines, dot and frame can be mixed.
         - Keystrokes: clicks per second are in the mouse keys (the CPS counter is gone), and there are many more settings. Clean screen is gone. F3+B switches Hitboxes.
+        - Motion blur, Strength Auto (standard): averages the FPS over about a second and picks the percentage whose trail looks the same (Light: 17% at 56 FPS, 10% at 137, 5% at 800). Look: Light, Medium, Strong. Light matches the 5% the user had chosen at high FPS. Manual keeps the slider.
         - Measured in a small flat test area (1600x900, after warming up): nothing on 1341 FPS, the whole HUD 1006 (about 0.25 ms per picture), motion blur 1288.
     - **Left:** the user picks from the suggestions for performance and other modules.
 

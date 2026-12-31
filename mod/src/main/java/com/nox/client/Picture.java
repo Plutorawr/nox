@@ -27,6 +27,8 @@ public final class Picture {
 	/** The previous picture, and one to work in. */
 	private static RenderTarget before, work;
 	private static long last;
+	/** The average of about the last second, so the blur doesn't jump with every slow picture. */
+	private static double fps;
 
 	private Picture() {}
 
@@ -58,8 +60,12 @@ public final class Picture {
 		long now = System.nanoTime();
 		double dt = (now - last) / 1e9;
 		last = now;
-		// The same short trail at any FPS: at full strength it fades in 40 ms. After a pause the old picture no longer fits.
-		float keep = BLUR.on && dt < 0.25 ? (float) Math.exp(-dt / (0.0004 * BLUR_STRENGTH.get())) : 0;
+		// After a pause the old picture no longer fits.
+		boolean fresh = dt > 0 && dt < 0.25;
+		if (fresh) fps = fps == 0 ? 1 / dt : fps + (1 / dt - fps) * (1 - Math.exp(-dt));
+		// The trail fades in the same time at any FPS: 40 ms at full strength.
+		double strength = BLUR_MODE.is("Auto") ? autoBlur() : BLUR_STRENGTH.get();
+		float keep = BLUR.on && fresh ? (float) Math.exp(-dt / (0.0004 * strength)) : 0;
 
 		CommandEncoder gpu = RenderSystem.getDevice().createCommandEncoder();
 		try (GpuBuffer.MappedView view = gpu.mapBuffer(values.currentBuffer(), false, true)) {
@@ -75,6 +81,16 @@ public final class Picture {
 		before = work;
 		work = swap;
 		values.rotate();
+	}
+
+	/**
+	 * The strength in percent that looks the same at this FPS. With fewer pictures, less of a trail
+	 * can be seen, so it has to last longer. This keeps the older pictures in it the same time behind on average.
+	 */
+	static int autoBlur() {
+		if (fps == 0) return 1;
+		double behind = BLUR_LOOK.is("Light") ? 0.0015 : BLUR_LOOK.is("Medium") ? 0.004 : 0.01, each = 1 / fps, keep = behind / (behind + each);
+		return (int) Math.clamp(Math.round(-each / Math.log(keep) / 0.0004), 1, 100);
 	}
 
 	private static void pass(CommandEncoder gpu, RenderPipeline pipeline, RenderTarget now, RenderTarget old, RenderTarget to) {

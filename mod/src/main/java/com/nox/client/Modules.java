@@ -132,8 +132,10 @@ public final class Modules {
 	public static final Range PARTICLE_AMOUNT = range("amt", "Amount", 0, 300, 10, 200, "%.0f%%");
 	public static final Range PARTICLE_SIZE = percent("size", "Size", 50, 200, 100);
 	public static final Module PARTICLES = new Module("parts", "Particles", PARTICLE_AMOUNT, PARTICLE_SIZE);
-	public static final Range BLUR_STRENGTH = percent("trail", "Strength", 1, 100, 20);
-	public static final Module BLUR = new Module("blur", "Motion blur", BLUR_STRENGTH);
+	public static final Choice BLUR_MODE = new Choice("mode", "Strength", "Auto", "Auto", "Manual");
+	public static final Choice BLUR_LOOK = new Choice("look", "Look", "Light", "Light", "Medium", "Strong");
+	public static final Range BLUR_STRENGTH = percent("trail", "Manual strength", 1, 100, 20);
+	public static final Module BLUR = new Module("blur", "Motion blur", BLUR_MODE, BLUR_LOOK, BLUR_STRENGTH);
 	public static final Range ZOOM_AMOUNT = range("amt", "Zoom", 2, 10, 0.5, 4, "%.1f×");
 	public static final Choice ZOOM_EASE = new Choice("ease", "Movement", "Smooth", "Instant", "Smooth");
 	public static final Module ZOOM = new Module("zoom", "Zoom", ZOOM_AMOUNT, ZOOM_EASE).tried("Hold to try");
@@ -170,6 +172,9 @@ public final class Modules {
 	public static final List<Module> ALL;
 
 	static {
+		BLUR_MODE.note = () -> BLUR.on && BLUR_MODE.is("Auto") ? Picture.autoBlur() + "%" : "";
+		BLUR_LOOK.when(() -> BLUR_MODE.is("Auto"));
+		BLUR_STRENGTH.when(() -> BLUR_MODE.is("Manual"));
 		SPRINT_TEXT.when(() -> SPRINT_STATUS.is("Show"));
 		SHIELD_UP.when(() -> !SHIELD_SHOW.is("Disabled"));
 		CROSS_SIZE.when(() -> !CROSS_LINES.is("None"));
