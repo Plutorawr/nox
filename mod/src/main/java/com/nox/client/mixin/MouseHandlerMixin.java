@@ -22,7 +22,7 @@ abstract class MouseHandlerMixin {
 
 	@Inject(method = "onButton", at = @At("HEAD"))
 	private void nox$countClicks(long window, MouseButtonInfo button, int action, CallbackInfo ci) {
-		if (action == 1 && button.button() == 0 && minecraft.screen == null) Hud.clicked();
+		if (action == 1 && button.button() < 2 && minecraft.screen == null) Hud.clicked(button.button());
 	}
 
 	@WrapOperation(method = "turnPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))

@@ -10,12 +10,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Map;
 
 /** Saves the menu's choices. Nox passes one file for all profiles; without Nox it's in the config folder. */
 final class Config {
 	private static final Path FILE = System.getProperty("nox.modules") != null
 		? Path.of(System.getProperty("nox.modules"))
 		: FabricLoader.getInstance().getConfigDir().resolve("nox-modules.json");
+
+	/** Goes up when standard settings change. */
+	private static final int VERSION = 2;
+	/** The standard settings before version 2. Files have every setting in them, also those the player never touched. */
+	private static final Map<String, String> BEFORE = Map.ofEntries(
+		Map.entry("hit.amt", "60.0"), Map.entry("boxes.who", "Players"), Map.entry("boxes.aimed", "#ff5c5c"), Map.entry("boxes.extra", "#57e0c2"),
+		Map.entry("shield.amt", "60.0"), Map.entry("shield.up", "#4de07a"), Map.entry("shield.down", "#ff4d4d"), Map.entry("armour.way", "Down"), Map.entry("armour.value", "Percent"),
+		Map.entry("vivid.amt", "140.0"), Map.entry("sky.colour", "#8b7bff"), Map.entry("sky.horizon", "#ffb0d9"), Map.entry("grade.tint", "25.0"),
+		Map.entry("sprint.at", "[0.45,0.02]"), Map.entry("armour.at", "[0.99,0.75]"), Map.entry("keys.at", "[0.01,0.12]"), Map.entry("fps.at", "[0.01,0.02]"), Map.entry("ping.at", "[0.23,0.02]"), Map.entry("coords.at", "[0.01,0.5]"));
 
 	private Config() {}
 
@@ -32,37 +42,42 @@ final class Config {
 			Nox.LOG.warn("Couldn't read {}, using the standard settings", FILE, e);
 			return;
 		}
+		boolean old = !all.has("version");
 		for (Module m : everything()) {
 			// One damaged entry shouldn't lose the rest.
 			try {
 				if (!(all.get(m.id) instanceof JsonObject o)) continue;
 				m.on = o.has("on") && o.get("on").getAsBoolean();
-				if (o.has("at")) {
-					m.x = Math.clamp(o.getAsJsonArray("at").get(0).getAsFloat(), 0, 1);
-					m.y = Math.clamp(o.getAsJsonArray("at").get(1).getAsFloat(), 0, 1);
-				}
+				if (o.has("at") && !(old && before(m, "at", o.get("at").toString()))) m.move(o.getAsJsonArray("at").get(0).getAsDouble(), o.getAsJsonArray("at").get(1).getAsDouble());
 				for (Setting s : m.settings) {
-					JsonElement v = o.get(s.key);
-					if (v != null) s.load(v);
+					JsonElement v = s.key == null ? null : o.get(s.key);
+					if (v != null && !(old && before(m, s.key, v.getAsString()))) s.load(v);
 				}
+				if (m == Modules.CROSSHAIR && o.has("shape")) Crosshair.old(o.get("shape").getAsString());
 			} catch (RuntimeException e) {
 				Nox.LOG.warn("Skipped the saved settings of {}", m.id, e);
 			}
 		}
 	}
 
+	private static boolean before(Module m, String key, String value) {
+		return value.equals(BEFORE.get(m.id + "." + key));
+	}
+
 	static void save() {
 		JsonObject all = new JsonObject();
+		all.addProperty("version", VERSION);
 		for (Module m : everything()) {
 			JsonObject o = new JsonObject();
 			o.addProperty("on", m.on);
-			if (Hud.movable(m)) {
+			if (m.moved) {
 				var at = new com.google.gson.JsonArray();
 				at.add(m.x);
 				at.add(m.y);
 				o.add("at", at);
 			}
 			for (Setting s : m.settings) {
+				if (s.key == null) continue;
 				if (s.save() instanceof Double d) o.addProperty(s.key, d);
 				else o.addProperty(s.key, s.save().toString());
 			}

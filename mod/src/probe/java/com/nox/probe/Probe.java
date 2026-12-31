@@ -34,6 +34,8 @@ public class Probe implements ClientModInitializer {
 	private long measuring;
 	private final java.util.ArrayList<Long> frames = new java.util.ArrayList<>();
 	private static Probe me;
+	/** How far to turn in every picture. */
+	private double spin;
 
 	public void onInitializeClient() {
 		me = this;
@@ -41,6 +43,7 @@ public class Probe implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(net.minecraft.resources.Identifier.fromNamespaceAndPath("nox-probe", "frames"), (g, t) -> {
 			if (measuring > 0) frames.add(System.nanoTime());
 			if (WATCH) frame();
+			if (spin != 0 && Minecraft.getInstance().player != null) Minecraft.getInstance().player.turn(spin, 0);
 		});
 		if (WATCH) watch();
 	}
@@ -213,6 +216,19 @@ public class Probe implements ClientModInitializer {
 		if (s.has("camera")) mc.options.setCameraType(net.minecraft.client.CameraType.values()[s.get("camera").getAsInt()]);
 		if (s.has("slot")) mc.player.getInventory().setSelectedSlot(s.get("slot").getAsInt());
 		if (s.has("cooldown")) mc.player.getCooldowns().addCooldown(mc.player.getOffhandItem(), s.get("cooldown").getAsInt());
+		// A key pressed together with F3. The other method that takes a key is for chunks and ignores this one.
+		if (s.has("f3")) {
+			for (var m : net.minecraft.client.KeyboardHandler.class.getDeclaredMethods()) {
+				if (m.getReturnType() != boolean.class || !java.util.Arrays.equals(m.getParameterTypes(), new Class<?>[] { net.minecraft.client.input.KeyEvent.class })) continue;
+				m.setAccessible(true);
+				m.invoke(mc.keyboardHandler, new net.minecraft.client.input.KeyEvent(s.get("f3").getAsInt(), 0, 0));
+			}
+			log("f3 hitboxes=" + Nox.module("boxes").on + " own=" + mc.debugEntries.isCurrentlyEnabled(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES));
+		}
+		if (s.has("spin")) spin = s.get("spin").getAsDouble();
+		if (s.has("own")) mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES, net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
+		if (s.has("overlay")) mc.debugEntries.toggleDebugOverlay();
+		if (s.has("clicks")) for (int i = 0; i < s.get("clicks").getAsInt(); i++) com.nox.client.Hud.clicked(i % 3 == 0 ? 1 : 0);
 		if (s.has("reset")) net.minecraft.client.KeyMapping.releaseAll();
 		if (s.has("state")) {
 			var p = mc.player;
@@ -255,7 +271,7 @@ public class Probe implements ClientModInitializer {
 		static void bar(Minecraft mc) { mc.setScreen(new Menu()); }
 		static void set(String id, String key, com.google.gson.JsonElement v) {
 			for (Setting x : module(id).settings) {
-				if (!x.key.equals(key)) continue;
+				if (!key.equals(x.key)) continue;
 				if (x instanceof Setting.Range r) r.set(v.getAsDouble());
 				if (x instanceof Setting.Choice c) c.set(v.getAsString());
 				if (x instanceof Setting.Colour c) c.set(Integer.parseInt(v.getAsString(), 16));

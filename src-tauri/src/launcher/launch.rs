@@ -266,7 +266,8 @@ async fn prepare_and_start(app: &AppHandle, req: &LaunchRequest) -> Result<(Chil
     };
     let speed_mods = if use_fabric && profile.performance {
         emit(app, 30, "Getting speed mods");
-        perf::prepare(app, id).await
+        let fabric = fab.as_ref().map(|f| f.version.as_str()).unwrap_or_default();
+        perf::prepare(app, id, fabric, &root.join("profiles").join(&req.profile_id).join("mods")).await
     } else {
         vec![]
     };

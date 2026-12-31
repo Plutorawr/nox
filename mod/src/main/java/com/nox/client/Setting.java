@@ -1,15 +1,26 @@
 package com.nox.client;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleFunction;
 
 /** One control of a module: a slider, a choice between words, or a colour. */
 public abstract sealed class Setting {
 	public final String key, label;
+	private BooleanSupplier useful = () -> true;
 
 	Setting(String key, String label) {
 		this.key = key;
 		this.label = label;
+	}
+
+	/** Only in the menu while this is true. */
+	void when(BooleanSupplier useful) {
+		this.useful = useful;
+	}
+
+	boolean useful() {
+		return useful.getAsBoolean();
 	}
 
 	/** The value as saved in the settings file. */
@@ -60,6 +71,10 @@ public abstract sealed class Setting {
 			value = start;
 		}
 
+		public String get() {
+			return value;
+		}
+
 		public boolean is(String option) {
 			return value.equals(option);
 		}
@@ -75,6 +90,28 @@ public abstract sealed class Setting {
 		void load(com.google.gson.JsonElement v) {
 			set(v.getAsString());
 		}
+	}
+
+	/** Ready-made choices, shown as small pictures. Picking one changes other settings, so nothing is saved for it. */
+	public static abstract non-sealed class Picks extends Setting {
+		final int count;
+
+		Picks(String label, int count) {
+			super(null, label);
+			this.count = count;
+		}
+
+		abstract boolean chosen(int i);
+
+		abstract void pick(int i);
+
+		abstract void draw(Draw d, int i, int x, int y, int w, int h, int argb);
+
+		Object save() {
+			return null;
+		}
+
+		void load(com.google.gson.JsonElement v) {}
 	}
 
 	public static final class Colour extends Setting {

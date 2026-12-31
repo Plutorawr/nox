@@ -43,7 +43,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **New look (done 2026-12-23):** a poster-style main screen in Archivo (`src/fonts`). The profile's name fills the background (`src/poster.ts`), lights up while loading, and has pixel clouds drifting through it. The player sways and follows the mouse (`src/idle.ts`). Settings has an Animations switch, on by default whatever Windows says (`src/motion.ts`); everything holds still while Minecraft runs. Mockup: `mockups/look.html`.
     - **In-game bar (done 2026-12-23):** `mod/` (Java, 1.21.11 only). Right Shift opens a bar on the right with a picture tile per module. Categories open on hover: All, Hud, World, Camera, Performance. The launcher adds the mod and Fabric API by itself (`src-tauri/src/ingame.rs`). Choices are kept in `nox-modules.json` and shared by all profiles. Mockup: `mockups/panel.html`. Replaced by the menu in 14.
 11. ✅ **Modules.** Done, measured and tested (2026-12-23). Visual only, for PvP servers. All off at first; switched off, they were 1 of 757 profiler samples.
-    - **Hud:** crosshair, keystrokes, FPS counter, CPS counter, clean screen (H)
+    - **Hud:** crosshair, keystrokes, FPS counter (the CPS counter and clean screen were removed again, see 14)
     - **World:** time of day, weather, fog, sky colour, grading, block outline, hit colour, particles. Fog and sky pause while an Iris shader pack is on.
     - **Camera:** motion blur, zoom (C), cinematic, steady view, hurt shake, held item, swing speed. Motion blur and grading together cost about 11% FPS.
     - **Performance (FPS in a scene made for each one):** auto distance (view 16: 178 → 235), far details (150 armour stands and a wall of signs: 127 → 215), flat drops (260 dropped stacks: 104 → 152). Dropped after measuring: still textures (no gain) and steady FPS (no better than Minecraft's own limit).
@@ -70,6 +70,13 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **Fair on servers:** hitboxes and coordinates stay hidden when a server switches them off, hitboxes never show through walls or around invisible players, and sprinting follows the game's own rules.
     - **Good to know:** BadOptimizations keeps the old brightness unless Minecraft's own setting changes, so Gamma asks for a refresh itself (`LightTextureMixin`). Shield colours use spare rows of the game's hit tint picture (`Pvp.java`).
     - **Measured (Ryzen 5 5600, RTX 3060, 1600x900):** nothing on 585 to 595 FPS, hitboxes 574 to 586, all counters 559, Colour saturation 532. FOV 130 with five others: 477, probably because more of the world is in view.
+    - **Second round after the user's own test (2026-12-30, tested in the game, not released):**
+        - Sodium Extra is one of the speed mods. Its newer versions accept only one exact Sodium, so `perf.rs` compares the files (also the player's own mods and Fabric) and leaves it out when they don't fit. Otherwise the game wouldn't start.
+        - Calmer standard settings: white hitboxes, Shield status colours only a disabled shield, short motion blur (at 100% it fades in 40 ms, standard is 20%). `Config.java` has a version number now: values that are still the old standard become the new one, the player's own stay.
+        - HUD: counters start top left below each other, Toggle sprint bottom left, armour right of the hotbar and drawn with the hotbar's own picture. "Move HUD" has a Reset button. Every counter has background settings (`Back.java`).
+        - Crosshair: 16 presets in our own drawings (`Crosshair.java`), after the shapes most common in other clients and YouTube packs; lines, dot and frame can be mixed.
+        - Keystrokes: clicks per second are in the mouse keys (the CPS counter is gone), and there are many more settings. Clean screen is gone. F3+B switches Hitboxes.
+        - Measured in a small flat test area (1600x900, after warming up): nothing on 1341 FPS, the whole HUD 1006 (about 0.25 ms per picture), motion blur 1288.
     - **Left:** the user picks from the suggestions for performance and other modules.
 
 ## Not planned (on purpose)

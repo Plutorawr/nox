@@ -1,13 +1,15 @@
 package com.nox.client;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -15,45 +17,55 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static com.nox.client.Modules.*;
 
 /** Everything on screen while playing: counters, keystrokes, armour, timers and the crosshair. */
 public final class Hud {
-	private static final int BACK = 0x8C07070A;
-	private static final Module[] MOVABLE = { FPS, PING, CPS, COORDS, SPRINT, ARMOUR, KEYSTROKES };
+	private static final Module[] MOVABLE = { FPS, PING, COORDS, SPRINT, ARMOUR, KEYSTROKES };
+	/** These wait in the top left corner, below each other. */
+	private static final List<Module> CORNER = List.of(FPS, PING, COORDS, KEYSTROKES);
 	private static final EquipmentSlot[] ARMOUR_SLOTS = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
-	private static final ArrayDeque<Long> clicks = new ArrayDeque<>();
+	private static final Identifier HOTBAR = Identifier.withDefaultNamespace("hud/hotbar");
+	/** The last clicks: left, right. */
+	private static final List<ArrayDeque<Long>> clicks = List.of(new ArrayDeque<>(), new ArrayDeque<>());
+	/** How far each key is on its way from normal to pressed. */
+	private static final Map<KeyMapping, Float> pressed = new HashMap<>();
+	private static long last;
+	private static float passed;
 	/** The menu while it fades away after closing. */
 	static Menu leaving;
 
 	private Hud() {}
 
-	/** Has its own place on the screen. */
-	static boolean movable(Module m) {
-		return Arrays.asList(MOVABLE).contains(m);
-	}
-
 	/** Whether there's something to show. While the counters are being moved, `moving` shows examples instead of nothing. */
 	private static boolean shown(Module m, boolean moving) {
 		if (!m.on) return false;
+		// Minecraft's own F3 texts are in the same corner.
+		if (!moving && CORNER.contains(m) && Minecraft.getInstance().getDebugOverlay().showDebugScreen()) return false;
 		if (m == SPRINT) return SPRINT_STATUS.is("Show");
 		if (m == ARMOUR) return !worn(moving).isEmpty();
+		if (m == KEYSTROKES) return KEYS_MOVE.is("Show") || KEYS_MOUSE.is("Show") || KEYS_SPACE.is("Show") || KEYS_SNEAK.is("Show");
 		// Servers can hide coordinates. That counts here too.
 		return m != COORDS || !Minecraft.getInstance().showOnlyReducedInfo();
 	}
 
-	public static void clicked() {
-		clicks.add(System.currentTimeMillis());
-		if (clicks.size() > 100) clicks.poll();
+	/** Button 0 is left, 1 is right. */
+	public static void clicked(int button) {
+		var list = clicks.get(button);
+		list.add(System.currentTimeMillis());
+		if (list.size() > 100) list.poll();
 	}
 
-	private static int cps() {
+	private static int cps(int button) {
+		var list = clicks.get(button);
 		long now = System.currentTimeMillis();
-		while (!clicks.isEmpty() && now - clicks.peek() > 1000) clicks.poll();
-		return clicks.size();
+		while (!list.isEmpty() && now - list.peek() > 1000) list.poll();
+		return list.size();
 	}
 
 	public static void render(GuiGraphics g) {
@@ -75,18 +87,23 @@ public final class Hud {
 	static boolean widgets(Draw d, Module held, double mx, double my) {
 		Minecraft mc = Minecraft.getInstance();
 		boolean any = false;
+		long now = System.nanoTime();
+		passed = Math.min(0.1f, (now - last) / 1e9f);
+		last = now;
 		Module over = held != null ? held : mx < 0 ? null : at(d, mx, my);
 		for (Module m : MOVABLE) {
 			if (!shown(m, mx >= 0)) continue;
 			any = true;
 			int[] r = place(d, m);
 			if (m == KEYSTROKES) keys(d, mc, r[0], r[1]);
+			else if (m == ARMOUR) armour(d, mc, r[0], r[1], r[2], r[3], mx >= 0);
 			else {
-				d.round(r[0], r[1], r[2], r[3], d.px(5), BACK);
+				m.back.draw(d, r[0], r[1], r[2], r[3]);
 				String[] lines = lines(mc, m);
-				if (m == ARMOUR) armour(d, mc, r[0], r[1], mx >= 0);
-				else if (lines.length == 1) d.centred(lines[0], r[0], r[2], r[1] + d.px(20), Draw.TEXT, Draw.Type.TEXT);
-				else for (int i = 0; i < lines.length; i++) d.text(lines[i], r[0] + d.px(10), r[1] + d.px(20 + 20 * i), Draw.TEXT, Draw.Type.TEXT);
+				int colour = (m == FPS ? FPS_TEXT : m == PING ? PING_TEXT : m == COORDS ? COORDS_TEXT : SPRINT_TEXT).argb(1);
+				// Without a box the text is right at the edge, as if it stood alone.
+				int in = m.back.argb() == 0 ? 0 : d.px(8);
+				for (int i = 0; i < lines.length; i++) label(d, lines[i], r[0] + in, r[1] + d.px(17 + 18 * i), colour, Draw.Type.TEXT);
 			}
 			if (mx < 0) continue;
 			int out = d.px(5), line = Math.max(1, d.px(1.5));
@@ -96,10 +113,16 @@ public final class Hud {
 		return any;
 	}
 
+	/** Text with a soft shadow, so it can be read on anything. */
+	private static void label(Draw d, String s, int x, int baseline, int argb, Draw.Type t) {
+		int by = Math.max(1, d.px(1));
+		d.text(s, x + by, baseline + by, 0x80000000, t);
+		d.text(s, x, baseline, argb, t);
+	}
+
 	private static String[] lines(Minecraft mc, Module m) {
 		if (m == COORDS) return coordinates(mc);
-		String one = m == FPS ? mc.getFps() + " FPS" : m == PING ? ping(mc) + " ms" : m == SPRINT ? Pvp.sprinting() ? "Sprint on" : "Sprint off" : cps() + " CPS";
-		return new String[] { one };
+		return new String[] { m == FPS ? mc.getFps() + " FPS" : m == PING ? ping(mc) + " ms" : Pvp.sprinting() ? "Sprint on" : "Sprint off" };
 	}
 
 	/** The same number as in the player list; the server sends a new one every half a minute. */
@@ -139,72 +162,143 @@ public final class Hud {
 		return ARMOUR_VALUE.is("Points") ? String.valueOf(left) : (int) Math.ceil(left * 100.0 / s.getMaxDamage()) + "%";
 	}
 
-	/** At 100% as big as in the hotbar, where the pictures of items are sharpest. */
-	private static int itemSize() {
-		return Math.round(16 * Minecraft.getInstance().getWindow().getGuiScale() * ARMOUR_SIZE.get() / 100);
+	/** Screen pixels for each of the game's own: at 100% exactly as big as the hotbar. */
+	private static float armourScale() {
+		return Minecraft.getInstance().getWindow().getGuiScale() * ARMOUR_SIZE.get() / 100;
 	}
 
 	private static int valueWidth(Draw d, List<ItemStack> items) {
 		if (ARMOUR_VALUE.is("Bar")) return 0;
-		int w = d.textWidth("100%", Draw.Type.TEXT);
+		int w = 0;
 		for (ItemStack s : items) w = Math.max(w, d.textWidth(durability(s), Draw.Type.TEXT));
 		return w;
 	}
 
+	/** Slots are 20 of the game's pixels apart with one more around all of them, like in the hotbar. */
 	private static int[] armourSize(Draw d) {
 		var items = worn(true);
-		int item = itemSize(), pad = d.px(7), gap = d.px(4), value = valueWidth(d, items), n = items.size();
-		if (ARMOUR_WAY.is("Down")) return new int[] { pad * 2 + item + (value > 0 ? d.px(6) + value : 0), pad * 2 + n * item + (n - 1) * gap };
-		return new int[] { pad * 2 + n * Math.max(item, value) + (n - 1) * d.px(8), pad * 2 + item + (value > 0 ? d.px(18) : 0) };
+		int n = items.size(), value = valueWidth(d, items), across = Math.round((n * 20 + 2) * armourScale()), one = Math.round(22 * armourScale());
+		if (ARMOUR_WAY.is("Down")) return new int[] { one + (value > 0 ? value + d.px(6) : 0), across };
+		return new int[] { across, one + (value > 0 ? d.px(18) : 0) };
 	}
 
-	private static void armour(Draw d, Minecraft mc, int x, int y, boolean examples) {
+	private static void armour(Draw d, Minecraft mc, int x, int y, int w, int h, boolean examples) {
 		var items = worn(examples);
-		int item = itemSize(), pad = d.px(7), value = valueWidth(d, items), cell = Math.max(item, value);
-		x += pad;
-		y += pad;
-		for (ItemStack s : items) {
-			boolean down = ARMOUR_WAY.is("Down");
-			var pose = d.g.pose();
-			pose.pushMatrix();
-			pose.translate(down ? x : x + (cell - item) / 2, y);
-			pose.scale(item / 16f);
-			d.g.renderItem(s, 0, 0);
-			if (value == 0) d.g.renderItemDecorations(mc.font, s, 0, 0);
-			pose.popMatrix();
-			if (value > 0) {
-				String text = durability(s);
-				// White, turning red over the last third.
-				float left = s.isDamageableItem() ? 1 - (float) s.getDamageValue() / s.getMaxDamage() : 1;
-				int colour = Draw.mix(0xFFFF5C5C, Draw.TEXT, Math.min(1, left * 3));
-				if (down) d.text(text, x + item + d.px(6), y + item / 2 + d.px(5), colour, Draw.Type.TEXT);
-				else d.centred(text, x, cell, y + item + d.px(15), colour, Draw.Type.TEXT);
+		boolean down = ARMOUR_WAY.is("Down"), text = !ARMOUR_VALUE.is("Bar");
+		int n = items.size(), slots = n * 20;
+		float s = armourScale();
+		// Next to each other the numbers are above the items.
+		int top = !down && text ? d.px(18) : 0;
+		int wide = Math.round((down ? 22 : slots + 2) * s), high = Math.round((down ? slots + 2 : 22) * s);
+		if (!ARMOUR.back.own()) ARMOUR.back.draw(d, x, y + top, wide, high);
+		var pose = d.g.pose();
+		pose.pushMatrix();
+		pose.translate(x, y + top);
+		pose.scale(s);
+		if (ARMOUR.back.own() && down) {
+			hotbar(d, 0, 0, 0, 0, 21, 1);
+			hotbar(d, 181, 0, 21, 0, 1, 1);
+			for (int i = 0; i < n; i++) {
+				hotbar(d, 0, 1, 0, 1 + i * 20, 21, 20);
+				hotbar(d, 181, 1, 21, 1 + i * 20, 1, 20);
 			}
-			if (down) y += item + d.px(4);
-			else x += cell + d.px(8);
+			hotbar(d, 0, 21, 0, slots + 1, 21, 1);
+			hotbar(d, 181, 21, 21, slots + 1, 1, 1);
+		} else if (ARMOUR.back.own()) {
+			hotbar(d, 0, 0, 0, 0, slots + 1, 22);
+			hotbar(d, 181, 0, slots + 1, 0, 1, 22);
 		}
+		for (int i = 0; i < n; i++) {
+			int ix = down ? 3 : 3 + i * 20, iy = down ? 3 + i * 20 : 3;
+			d.g.renderItem(items.get(i), ix, iy);
+			d.g.renderItemDecorations(mc.font, items.get(i), ix, iy);
+		}
+		pose.popMatrix();
+		if (!text) return;
+		// In a small hotbar big numbers would run into each other.
+		var type = !down && valueWidth(d, items) > 19 * s ? Draw.Type.SMALL : Draw.Type.TEXT;
+		for (int i = 0; i < n; i++) {
+			ItemStack item = items.get(i);
+			String value = durability(item);
+			// White, turning red over the last third.
+			float left = item.isDamageableItem() ? 1 - (float) item.getDamageValue() / item.getMaxDamage() : 1;
+			int colour = Draw.mix(0xFFFF5C5C, Draw.TEXT, Math.min(1, left * 3)), middle = Math.round((11 + i * 20) * s);
+			if (down) label(d, value, x + wide + d.px(6), y + middle + d.px(5), colour, Draw.Type.TEXT);
+			else label(d, value, x + middle - d.textWidth(value, type) / 2, y + d.px(13), colour, type);
+		}
+	}
+
+	/** A piece of the game's hotbar picture, so resource packs change it too. */
+	private static void hotbar(Draw d, int u, int v, int x, int y, int w, int h) {
+		d.g.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, 182, 22, u, v, x, y, w, h);
+	}
+
+	private static int[] size(Draw d, Module m) {
+		if (m == ARMOUR) return armourSize(d);
+		if (m == KEYSTROKES) return new int[] { keyUnit(d) * 3 + keyGap(d) * 2, keysHeight(d) };
+		String[] lines = lines(Minecraft.getInstance(), m);
+		int in = m.back.argb() == 0 ? 0 : d.px(8);
+		// Steady width: digits changing shouldn't make the box jump.
+		int w = m == FPS ? d.textWidth("000 FPS", Draw.Type.TEXT) : m == PING ? d.textWidth("000 ms", Draw.Type.TEXT) : 0;
+		for (String s : lines) w = Math.max(w, d.textWidth(s, Draw.Type.TEXT));
+		return new int[] { w + in * 2, d.px(6 + 18 * lines.length) };
 	}
 
 	/** Where a counter is on screen: x, y, width, height. */
 	static int[] place(Draw d, Module m) {
-		int w, h;
-		if (m == KEYSTROKES) {
-			float s = KEYS_SIZE.get() / 100;
-			w = d.px(116 * s);
-			h = d.px((36 * 3 + 20 + 4 * 3) * s);
-		} else if (m == ARMOUR) {
-			int[] size = armourSize(d);
-			w = size[0];
-			h = size[1];
-		} else {
-			String[] lines = lines(Minecraft.getInstance(), m);
-			// Steady width: digits changing shouldn't make the box jump.
-			w = d.px(76);
-			for (String s : lines) w = Math.max(w, d.textWidth(s, Draw.Type.TEXT) + d.px(20));
-			h = d.px(10 + 20 * lines.length);
-		}
+		int[] size = size(d, m), at = m.moved ? new int[] { Math.round(m.x * (d.width - size[0])), Math.round(m.y * (d.height - size[1])) } : start(d, m, size[0], size[1]);
 		// Counters under a module's settings wait beside them while those are used, so they can still be seen.
-		return new int[] { Math.min(Math.round(m.x * (d.width - w)), beside(d, w)), Math.round(m.y * (d.height - h)), w, h };
+		return new int[] { Math.min(at[0], beside(d, size[0])), at[1], size[0], size[1] };
+	}
+
+	/** Its place until the player moves it. */
+	private static int[] start(Draw d, Module m, int w, int h) {
+		int edge = d.px(8), gap = d.px(4), x = edge, y = edge;
+		if (m == SPRINT) return new int[] { edge, d.height - edge - h };
+		if (m == ARMOUR) return beforeHotbar(d, w, h, edge);
+		if (m == PING && waits(FPS)) x += size(d, FPS)[0] + gap;
+		if (m == FPS || m == PING) return new int[] { x, y };
+		if (waits(FPS) || waits(PING)) y += size(d, FPS)[1] + gap;
+		if (m == KEYSTROKES && waits(COORDS)) y += size(d, COORDS)[1] + gap;
+		return new int[] { x, y };
+	}
+
+	private static boolean waits(Module m) {
+		return !m.moved && shown(m, true);
+	}
+
+	/** On the right of the hotbar, or above it on the right where there's no room. */
+	private static int[] beforeHotbar(Draw d, int w, int h, int edge) {
+		Minecraft mc = Minecraft.getInstance();
+		int gui = mc.getWindow().getGuiScale(), away = 91 + 6;
+		boolean right = mc.options.mainHand().get() == HumanoidArm.RIGHT;
+		// The other hand's slot or the attack bar can be there.
+		if (!right) away += 29;
+		else if (mc.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) away += 24;
+		int x = (mc.getWindow().getGuiScaledWidth() / 2 + away) * gui, y = mc.getWindow().getGuiScaledHeight() * gui - h;
+		if (x + w <= d.width) return new int[] { x, y };
+		return new int[] { d.width - edge - w, y - 52 * gui };
+	}
+
+	/** Before one is moved, the others get fixed where they are. Otherwise they'd move up into the free place. */
+	static void settle(Draw d) {
+		for (Module m : CORNER) {
+			if (!waits(m)) continue;
+			int[] r = place(d, m);
+			toSettle.put(m, new double[] { (double) r[0] / Math.max(1, d.width - r[2]), (double) r[1] / Math.max(1, d.height - r[3]) });
+		}
+		toSettle.forEach((m, at) -> m.move(at[0], at[1]));
+		toSettle.clear();
+	}
+
+	private static final Map<Module, double[]> toSettle = new HashMap<>();
+
+	static void reset() {
+		for (Module m : MOVABLE) m.moved = false;
+	}
+
+	static boolean inCorner(Module m) {
+		return CORNER.contains(m);
 	}
 
 	/** The furthest right a counter of this width can be. */
@@ -222,28 +316,98 @@ public final class Hud {
 		return null;
 	}
 
-	private static void keys(Draw d, Minecraft mc, int x, int y) {
-		float s = KEYS_SIZE.get() / 100;
-		int size = d.px(36 * s), gap = d.px(4 * s), step = size + gap, all = d.px(116 * s), half = (all - gap) / 2;
-		var o = mc.options;
-		key(d, o.keyUp, x + step, y, size, size);
-		key(d, o.keyLeft, x, y + step, size, size);
-		key(d, o.keyDown, x + step, y + step, size, size);
-		key(d, o.keyRight, x + step * 2, y + step, size, size);
-		key(d, o.keyAttack, x, y + step * 2, half, size);
-		key(d, o.keyUse, x + half + gap, y + step * 2, half, size);
-		int bar = y + step * 3, h = d.px(20 * s);
-		boolean down = o.keyJump.isDown();
-		d.round(x, bar, all, h, d.px(5 * s), down ? Draw.ACCENT : BACK);
-		d.fill(x + (all - d.px(40 * s)) / 2, bar + h / 2 - 1, d.px(40 * s), Math.max(2, d.px(2 * s)), down ? Draw.INK : Draw.TEXT);
+	// ---- keystrokes ----
+
+	private static float keyScale() {
+		return KEYS_SIZE.get() / 100;
 	}
 
-	private static void key(Draw d, KeyMapping k, int x, int y, int w, int h) {
-		boolean down = k.isDown();
-		d.round(x, y, w, h, d.px(5 * KEYS_SIZE.get() / 100), down ? Draw.ACCENT : BACK);
+	private static int keyUnit(Draw d) {
+		return d.px(36 * keyScale());
+	}
+
+	private static int keyGap(Draw d) {
+		return d.px(KEYS_GAP.get() * keyScale());
+	}
+
+	private static int keysHeight(Draw d) {
+		int unit = keyUnit(d), gap = keyGap(d), bar = d.px(22 * keyScale()), h = -gap;
+		if (KEYS_MOVE.is("Show")) h += (unit + gap) * 2;
+		if (KEYS_MOUSE.is("Show")) h += unit + gap;
+		if (KEYS_SPACE.is("Show")) h += bar + gap;
+		if (KEYS_SNEAK.is("Show")) h += bar + gap;
+		return h;
+	}
+
+	private static void keys(Draw d, Minecraft mc, int x, int y) {
+		int unit = keyUnit(d), gap = keyGap(d), step = unit + gap, all = unit * 3 + gap * 2, half = (all - gap) / 2, bar = d.px(22 * keyScale());
+		var o = mc.options;
+		if (KEYS_MOVE.is("Show")) {
+			boolean arrows = KEYS_LABELS.is("Arrows");
+			key(d, o.keyUp, x + step, y, unit, unit, arrows ? "arrow-up" : null, -1);
+			key(d, o.keyLeft, x, y + step, unit, unit, arrows ? "arrow-left" : null, -1);
+			key(d, o.keyDown, x + step, y + step, unit, unit, arrows ? "arrow-down" : null, -1);
+			key(d, o.keyRight, x + step * 2, y + step, unit, unit, arrows ? "arrow-right" : null, -1);
+			y += step * 2;
+		}
+		if (KEYS_MOUSE.is("Show")) {
+			boolean cps = KEYS_CPS.is("Show");
+			key(d, o.keyAttack, x, y, half, unit, null, cps ? cps(0) : -1);
+			key(d, o.keyUse, x + all - half, y, half, unit, null, cps ? cps(1) : -1);
+			y += step;
+		}
+		if (KEYS_SPACE.is("Show")) {
+			int text = key(d, o.keyJump, x, y, all, bar, "", -1), line = d.px(40 * keyScale());
+			d.fill(x + (all - line) / 2, y + bar / 2 - 1, line, Math.max(2, d.px(2 * keyScale())), text);
+			y += bar + gap;
+		}
+		if (KEYS_SNEAK.is("Show")) key(d, o.keyShift, x, y, all, bar, null, -1);
+	}
+
+	/** One key with its name, or an icon instead. Returns the colour for what's on it. */
+	private static int key(Draw d, KeyMapping k, int x, int y, int w, int h, String icon, int cps) {
+		float s = keyScale(), fade = KEYS_FADE.get() / 1000, was = pressed.getOrDefault(k, 0f), by = fade <= 0 ? 1 : passed / fade;
+		float down = k.isDown() ? Math.min(1, was + by) : Math.max(0, was - by);
+		pressed.put(k, down);
+		int back = KEYSTROKES.back.argb(), full = KEYS_PRESSED.argb(1), corner = KEYSTROKES.back.corner(d, s), text = Draw.mix(KEYS_TEXT.argb(1), KEYS_PRESSED_TEXT.argb(1), down);
+		// From nothing the pressed colour appears by itself, not by way of black.
+		d.round(x, y, w, h, corner, Draw.mix(back >>> 24 == 0 ? full & 0xFFFFFF : back, full, down));
+		if (KEYS_EDGE.is("Show")) {
+			int line = Math.max(1, d.px(1.5 * s)), round = Math.min(corner, Math.min(w, h) / 2);
+			d.outline(x, y, w, h, Math.max(line, round), line, Draw.mix(KEYS_TEXT.argb(0.55f), full, down));
+		}
+		if (icon != null) {
+			if (!icon.isEmpty()) d.icon(icon, x, y, w, h, d.px(18 * s) / 2 * 2, 2.2, text);
+			return text;
+		}
 		String name = k.saveString().equals("key.mouse.left") ? "L" : k.saveString().equals("key.mouse.right") ? "R" : k.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
-		if (name.length() > 3) name = name.substring(0, 3);
-		d.centred(name, x, w, y + h / 2 + d.px(5), down ? Draw.INK : Draw.TEXT, Draw.Type.TEXT);
+		if (h == w && name.length() > 3) name = name.substring(0, 3);
+		else if (name.startsWith("LEFT ") || name.startsWith("RIGHT ")) name = name.substring(name.indexOf(' ') + 1);
+		// Letters grow with the keys, as far as there are sizes for them.
+		var type = s < 0.8 || h < d.px(24) ? Draw.Type.SMALL : s < 1.25 ? Draw.Type.TEXT : Draw.Type.MID;
+		int middle = y + h / 2, letter = d.px(type == Draw.Type.SMALL ? 4 : type == Draw.Type.TEXT ? 5 : 7);
+		if (cps < 0 || s < 0.85) {
+			// Small keys only have room for one of the two.
+			if (cps >= 0) name = String.valueOf(cps);
+			d.centred(name, x, w, middle + letter, text, type);
+			return text;
+		}
+		var small = s < 1.4 ? Draw.Type.SMALL : Draw.Type.TEXT;
+		String count = cps + " CPS";
+		if (d.textWidth(count, small) > w - d.px(4)) count = String.valueOf(cps);
+		d.centred(name, x, w, middle - d.px(1 * s), text, type);
+		d.centred(count, x, w, middle + d.px(12 * s), Draw.alpha(text, 0.8f), small);
+		return text;
+	}
+
+	/** Another box behind an effect instead of the game's. False for the game's own. */
+	public static boolean effectBack(GuiGraphics g, int x, int y, int w, int h) {
+		if (EFFECTS.back.own()) return false;
+		int gui = Minecraft.getInstance().getWindow().getGuiScale();
+		Draw d = new Draw(g);
+		EFFECTS.back.draw(d, x * gui, y * gui, w * gui, h * gui);
+		d.end();
+		return true;
 	}
 
 	/** The time left inside the game's own box for an effect; x and y are the box's corner. */
@@ -292,48 +456,9 @@ public final class Hud {
 
 	// ---- crosshair ----
 
-	/** Draws the chosen crosshair in the middle of the screen. */
 	public static void crosshair(GuiGraphics g) {
 		Draw d = new Draw(g);
-		float alpha = CROSS_ALPHA.get() / 100;
-		int edge = Math.max(1, d.px(1));
-		if (CROSS_EDGE.is("Show")) crosshair(d, edge, Math.round(alpha * 200) << 24);
-		crosshair(d, 0, CROSS_COLOUR.argb(alpha));
+		Crosshair.draw(d);
 		d.end();
-	}
-
-	/** `more` makes every part this much bigger on all sides. */
-	private static void crosshair(Draw d, int more, int c) {
-		int size = Math.max(1, d.px(CROSS_SIZE.get())), line = Math.max(1, d.px(CROSS_LINE.get()));
-		// Even line widths sit exactly in the middle of an even-sized screen.
-		if ((line & 1) != (d.width & 1)) line++;
-		int x = (d.width - line) / 2, y = (d.height - line) / 2, wide = line + more * 2, far = size + more * 2;
-		if (CROSS_SHAPE.is("Dot")) {
-			int dot = Math.max(line, size);
-			if ((dot & 1) != (d.width & 1)) dot++;
-			dot += more * 2;
-			d.fill((d.width - dot) / 2, (d.height - dot) / 2, dot, dot, c);
-		} else if (CROSS_SHAPE.is("Ring")) {
-			double r = size + line / 2.0 + more, hole = Math.max(0, r - wide), cx = d.width / 2.0, cy = d.height / 2.0;
-			for (int row = (int) -r - 1; row <= r; row++) {
-				double mid = row + 0.5, outer = r * r - mid * mid, in = hole * hole - mid * mid;
-				if (outer <= 0) continue;
-				int o = (int) Math.round(Math.sqrt(outer)), i = in > 0 ? (int) Math.round(Math.sqrt(in)) : 0;
-				if (o <= i) continue;
-				d.fill((int) cx - o, (int) cy + row, o - i, 1, c);
-				d.fill((int) cx + i, (int) cy + row, o - i, 1, c);
-			}
-		} else if (CROSS_SHAPE.is("Cross")) {
-			// Without overlaps, which would show when it's see-through.
-			d.fill(x - size - more, y - more, size * 2 + wide, wide, c);
-			d.fill(x - more, y - size - more, wide, size, c);
-			d.fill(x - more, y + line + more, wide, size, c);
-		} else {
-			int gap = Math.max(1, d.px(CROSS_GAP.get()));
-			d.fill(x - gap - size - more, y - more, far, wide, c);
-			d.fill(x + line + gap - more, y - more, far, wide, c);
-			d.fill(x - more, y - gap - size - more, wide, far, c);
-			d.fill(x - more, y + line + gap - more, wide, far, c);
-		}
 	}
 }

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 const META: &str = "https://meta.fabricmc.net/v2/versions/loader";
 
 pub struct Fabric {
+    pub version: String,
     pub downloads: Vec<Download>,
     pub classpath: Vec<PathBuf>,
     /// "group:artifact" of each Fabric library, so the game's own copy is left out.
@@ -55,6 +56,7 @@ pub async fn prepare(c: &reqwest::Client, root: &Path, game: &str) -> Result<Fab
 
     let lib_dir = root.join("libraries");
     let mut f = Fabric {
+        version: loader_version.to_string(),
         downloads: vec![],
         classpath: vec![],
         keys: HashSet::new(),

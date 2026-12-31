@@ -3,6 +3,9 @@ package com.nox.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.nox.client.mixin.OverlayTextureAccessor;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.component.DataComponents;
@@ -24,10 +27,10 @@ import static com.nox.client.Modules.*;
 /** PvP modules. They show what the game already knows and never change what you can reach, hit or do. */
 public final class Pvp {
 	/** Minecraft tints things with a row of a small picture: 3 is for hits. These rows are free. */
-	private static final int UP = 5, RAISING = 6, DOWN = 7;
+	private static final int UP = 5, DOWN = 6;
 	private static final int NORMAL_HIT = 0xB2FF0000;
 	/** The colours of the picture's first 8 rows, as they are now. */
-	private static int[] painted = rows(NORMAL_HIT, NORMAL_HIT, NORMAL_HIT, NORMAL_HIT);
+	private static int[] painted = rows(NORMAL_HIT, NORMAL_HIT, NORMAL_HIT);
 
 	private static boolean sprinting = true;
 	/** Other players whose shield was just disabled, and until which of their ticks. */
@@ -38,7 +41,7 @@ public final class Pvp {
 	static void tick(Minecraft mc) {
 		int hit = HIT.on ? HIT_COLOUR.argb(1 - HIT_STRENGTH.get() / 100) : NORMAL_HIT;
 		float keep = 1 - SHIELD_STRENGTH.get() / 100;
-		int[] want = SHIELD.on ? rows(hit, SHIELD_UP.argb(keep), SHIELD_RAISING.argb(keep), SHIELD_DOWN.argb(keep)) : rows(hit, hit, hit, hit);
+		int[] want = SHIELD.on ? rows(hit, SHIELD_UP.argb(keep), SHIELD_DOWN.argb(keep)) : rows(hit, hit, hit);
 		if (Arrays.equals(want, painted)) return;
 		DynamicTexture t = ((OverlayTextureAccessor) mc.gameRenderer.overlayTexture()).nox$texture();
 		NativeImage image = t.getPixels();
@@ -48,8 +51,8 @@ public final class Pvp {
 		painted = want;
 	}
 
-	private static int[] rows(int hit, int up, int raising, int down) {
-		return new int[] { hit, hit, hit, hit, hit, up, raising, down };
+	private static int[] rows(int hit, int up, int down) {
+		return new int[] { hit, hit, hit, hit, hit, up, down, hit };
 	}
 
 	// ---- hurtcam ----
@@ -87,6 +90,15 @@ public final class Pvp {
 
 	// ---- hitboxes ----
 
+	/** F3+B. The game's own hitboxes may still be on from before; then this switches those off. */
+	public static boolean toggleBoxes(DebugScreenEntryList list) {
+		boolean own = list.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES);
+		if (own) list.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
+		BOXES.on = !BOXES.on && !own;
+		Config.save();
+		return BOXES.on;
+	}
+
 	/** Hidden behind walls like the entity itself, and never around invisible ones. */
 	public static void boxes(Frustum view, float part) {
 		Minecraft mc = Minecraft.getInstance();
@@ -120,7 +132,7 @@ public final class Pvp {
 		boolean me = e == Minecraft.getInstance().player;
 		if (!me && SHIELD_WHO.is("You")) return 0;
 		if (me && ((Player) e).getCooldowns().isOnCooldown(stack)) return DOWN;
-		if (e.isUsingItem() && ItemStack.isSameItem(e.getUseItem(), stack)) return e.getItemBlockingWith() != null ? UP : RAISING;
+		if (e.isUsingItem() && ItemStack.isSameItem(e.getUseItem(), stack)) return e.getItemBlockingWith() != null && !SHIELD_SHOW.is("Disabled") ? UP : 0;
 		return !me && e.tickCount < disabled.getOrDefault(e, 0) ? DOWN : 0;
 	}
 

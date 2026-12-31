@@ -7,8 +7,6 @@ const icons = {
   "cross": "<path d='M12 3v6M12 15v6M3 12h6M15 12h6'/>",
   "keys": "<rect x='8.5' y='4' width='7' height='7' rx='1.5'/><rect x='1' y='13' width='7' height='7' rx='1.5'/><rect x='8.5' y='13' width='7' height='7' rx='1.5'/><rect x='16' y='13' width='7' height='7' rx='1.5'/>",
   "fps": "<path d='M4 18a9 9 0 1 1 16 0'/><path d='m12 14 4-5'/><circle cx='12' cy='14' r='1.2'/>",
-  "cps": "<rect x='6' y='3' width='12' height='18' rx='6'/><path d='M12 3v7M6 10h12'/>",
-  "clean": "<path d='M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3'/>",
   "time": "<path d='M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0M12 5v3M4.5 9.5l2 2M19.5 9.5l-2 2'/>",
   "weather": "<path d='M7 14a4 4 0 1 1 .8-7.9 5 5 0 0 1 9.4 1.6A3.3 3.3 0 0 1 17 14Z'/><path d='M8 17l-1 3M12.500 17l-1 3M17 17l-1 3'/>",
   "fog": "<path d='M4 7h12M8 11h12M3 15h13M8 19h10'/>",
@@ -46,6 +44,10 @@ const icons = {
   "sliders": "<path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/>",
   "search": "<circle cx='11' cy='11' r='7'/><path d='M16.5 16.5l4 4'/>",
   "sort": "<path d='M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3'/>",
+  "arrow-up": "<path d='M5 15l7-7 7 7'/>",
+  "arrow-down": "<path d='M5 9l7 7 7-7'/>",
+  "arrow-left": "<path d='M15 5l-7 7 7 7'/>",
+  "arrow-right": "<path d='M9 5l7 7-7 7'/>",
   "close": "<path d='M5 5l14 14M19 5L5 19'/>"
 };
 

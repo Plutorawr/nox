@@ -5,10 +5,14 @@ import java.util.List;
 /** Something that can be switched on in the menu. Switched off, it changes nothing. */
 public final class Module {
 	public final String id, name;
-	public final List<Setting> settings;
+	public List<Setting> settings;
 	public boolean on;
-	/** Where a HUD module sits, as a part of the free space (0 = left/top, 1 = right/bottom). */
+	/** Where the player moved a HUD module to, as a part of the free space (0 = left/top, 1 = right/bottom). */
 	public float x, y;
+	/** Otherwise it's where Hud puts it. */
+	public boolean moved;
+	/** What's behind it on the HUD. */
+	public Back back;
 
 	Module(String id, String name, Setting... settings) {
 		this.id = id;
@@ -30,9 +34,15 @@ public final class Module {
 		return this;
 	}
 
-	Module at(float x, float y) {
-		this.x = x;
-		this.y = y;
+	Module on(Back back) {
+		this.back = back;
+		settings = java.util.stream.Stream.concat(settings.stream(), back.settings().stream()).toList();
 		return this;
+	}
+
+	void move(double x, double y) {
+		this.x = (float) Math.clamp(x, 0, 1);
+		this.y = (float) Math.clamp(y, 0, 1);
+		moved = true;
 	}
 }

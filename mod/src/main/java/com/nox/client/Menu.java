@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.nox.client.Draw.Type;
 import com.nox.client.Setting.Choice;
 import com.nox.client.Setting.Colour;
+import com.nox.client.Setting.Picks;
 import com.nox.client.Setting.Range;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
@@ -430,7 +431,7 @@ public final class Menu extends Screen {
 		var key = Nox.keyOf(m);
 		if (key != null && !key.isUnbound()) {
 			// Short, so it stays clear of the icon.
-			String name = keyName(key).replace("LEFT ", "L ").replace("RIGHT ", "R ").replace("CONTROL", "CTRL");
+			String name = keyName(key).replace(" + ", "+").replace("LEFT ", "L ").replace("RIGHT ", "R ").replace("CONTROL", "CTRL");
 			int kh = d.px(22), kw = Math.max(kh, d.textWidth(name, Type.SMALL) + d.px(14)), kx = x + w - kw - d.px(9), ky = y + d.px(9);
 			d.round(kx, ky, kw, kh, d.px(5), Draw.alpha(Draw.BLACK, 0.62f));
 			d.centred(name, kx, kw, ky + d.px(15.5), Draw.TEXT, Type.SMALL);
@@ -445,7 +446,10 @@ public final class Menu extends Screen {
 	}
 
 	private static String keyName(KeyMapping key) {
-		return key.isUnbound() ? "None" : key.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
+		var o = Minecraft.getInstance().options;
+		// Minecraft's debug keys only work together with F3.
+		String with = key == o.keyDebugShowHitboxes ? o.keyDebugModifier.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT) + " + " : "";
+		return key.isUnbound() ? "None" : with + key.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
 	}
 
 	// ---- settings of a module ----
@@ -454,7 +458,7 @@ public final class Menu extends Screen {
 		Module m = shown;
 		int w = d.px(PANEL), x = d.width - d.px(PAD) - w + d.px(16 * (1 - side)), top = d.px(HEAD), pad = d.px(16), inner = w - pad * 2;
 		int content = d.px(62);
-		for (Setting s : m.settings) content += height(d, s);
+		for (Setting s : m.settings) if (s.useful()) content += height(d, s);
 		if (m.tryLabel != null) content += d.px(54);
 		int h = Math.min(content, d.height - top - d.px(PAD));
 		panelMax = content - h;
@@ -491,17 +495,33 @@ public final class Menu extends Screen {
 	}
 
 	private static int height(Draw d, Setting s) {
+		if (s instanceof Picks p) return d.px(34 + (p.count + 3) / 4 * 56);
 		return d.px(s instanceof Range ? 62 : s instanceof Choice ? 74 : 104);
 	}
 
 	private int controls(Draw d, Module m, int left, int y, int inner) {
 		for (Setting s : m.settings) {
+			if (!s.useful()) continue;
 			d.text(s.label, left, y + d.px(13), Draw.SOFT, Type.TEXT);
 			int row = y + d.px(24);
 			switch (s) {
 				case Range r -> range(d, m, r, left, y, row, inner);
+				case Picks p -> {
+					int gap = d.px(6), cell = (inner - gap * 3) / 4, ch = d.px(50);
+					for (int i = 0; i < p.count; i++) {
+						int at = i, px = left + i % 4 * (cell + gap), py = row + i / 4 * (ch + gap);
+						boolean on = p.chosen(i), hover = spot(px, py, cell, ch, () -> {
+							p.pick(at);
+							m.on = true;
+						});
+						d.round(px, py, cell, ch, d.px(6), on ? Draw.ACCENT : hover ? 0x2EFFFFFF : 0x1AFFFFFF);
+						p.draw(d, i, px, py, cell, ch, on ? Draw.INK : Draw.TEXT);
+					}
+				}
 				case Choice c -> {
 					int gap = d.px(4), n = c.options.size(), bh = d.px(34);
+					// All in one size: the smaller one if a word needs it.
+					var type = c.options.stream().anyMatch(o -> d.textWidth(o, Type.TEXT) > (inner + gap) / n - gap - d.px(8)) ? Type.SMALL : Type.TEXT;
 					for (int i = 0; i < n; i++) {
 						String o = c.options.get(i);
 						int bx = left + i * (inner + gap) / n, bw = left + (i + 1) * (inner + gap) / n - gap - bx;
@@ -510,7 +530,7 @@ public final class Menu extends Screen {
 							m.on = true;
 						});
 						d.round(bx, row, bw, bh, d.px(6), c.is(o) ? Draw.ACCENT : hover ? 0x2EFFFFFF : 0x1AFFFFFF);
-						d.centred(o, bx, bw, row + d.px(22), c.is(o) ? Draw.INK : Draw.TEXT, Type.TEXT);
+						d.centred(o, bx, bw, row + d.px(22), c.is(o) ? Draw.INK : Draw.TEXT, type);
 					}
 				}
 				case Colour c -> colours(d, m, c, left, row, inner);
@@ -568,8 +588,8 @@ public final class Menu extends Screen {
 	private void keys(Draw d) {
 		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = d.px(88);
 		float menu = d.fade;
-		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.CLEAN, Nox.SPRINT };
-		String[] names = { "Open Nox", "Zoom", "Clean screen", "Toggle sprint" }, icons = { "menu-mods", "zoom", "clean", "sprint" };
+		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes };
+		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes" }, icons = { "menu-mods", "zoom", "sprint", "boxes" };
 		for (int i = 0; i < all.length; i++) {
 			KeyMapping key = all[i];
 			float in = rise(i);
@@ -603,7 +623,7 @@ public final class Menu extends Screen {
 
 	/** Something else in the game that uses the same key. */
 	private String also(KeyMapping key) {
-		if (key.isUnbound()) return null;
+		if (key.isUnbound() || key == minecraft.options.keyDebugShowHitboxes) return null;
 		for (KeyMapping k : minecraft.options.keyMappings) {
 			// Debug keys only work together with F3, and the creative ones only in creative's inventory.
 			// Toggle sprint takes over the game's own sprint key, so sharing it is fine.
@@ -636,8 +656,12 @@ public final class Menu extends Screen {
 	/** Moving the counters: the game is sharp and nothing else is in the way. */
 	private void arrange(Draw d) {
 		if (!Hud.widgets(d, moving, mx, my)) d.centred("No counters are on", 0, d.width, d.height / 2, Draw.TEXT, Type.TEXT);
-		int w = d.px(96), h = d.px(40), x = (d.width - w) / 2, y = d.height - d.px(110) - h;
-		boolean hover = spot(x, y, w, h, () -> arranging = false);
+		int w = d.px(96), h = d.px(40), gap = d.px(8), x = d.width / 2 - w - gap / 2, y = d.height - d.px(130) - h;
+		boolean hover = spot(x, y, w, h, Hud::reset);
+		d.round(x, y, w, h, d.px(R), Draw.alpha(Draw.BLACK, hover ? 0.8f : 0.6f));
+		d.centred("Reset", x, w, y + d.px(26), Draw.TEXT, Type.TITLE);
+		x += w + gap;
+		hover = spot(x, y, w, h, () -> arranging = false);
 		d.round(x, y, w, h, d.px(R), hover ? 0xFFFFFFFF : Draw.ACCENT);
 		d.centred("Done", x, w, y + d.px(26), Draw.INK, Type.TITLE);
 	}
@@ -709,9 +733,9 @@ public final class Menu extends Screen {
 		if (dragging != null) dragging.to(mx, my);
 		if (moving != null) {
 			withDraw(d -> {
+				if (!moving.moved && Hud.inCorner(moving)) Hud.settle(d);
 				int[] r = Hud.place(d, moving);
-				moving.x = (float) clamp((mx - grabX) / Math.max(1, d.width - r[2]));
-				moving.y = (float) clamp((my - grabY) / Math.max(1, d.height - r[3]));
+				moving.move((mx - grabX) / Math.max(1, d.width - r[2]), (my - grabY) / Math.max(1, d.height - r[3]));
 				return null;
 			});
 		}

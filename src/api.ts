@@ -202,7 +202,7 @@ export const api = {
   async perfInfo(version: string): Promise<string[]> {
     if (inTauri) return invoke<string[]>("perf_info", { version });
     await new Promise((r) => setTimeout(r, 300));
-    return /^1\.1[45](\.|$)/.test(version) ? ["Dynamic FPS"] : ["Sodium", "Lithium", "FerriteCore", "Entity Culling", "ImmediatelyFast", "More Culling", "BadOptimizations", "ScalableLux", "Dynamic FPS"];
+    return /^1\.1[45](\.|$)/.test(version) ? ["Dynamic FPS"] : ["Sodium", "Sodium Extra", "Lithium", "FerriteCore", "Entity Culling", "ImmediatelyFast", "More Culling", "BadOptimizations", "ScalableLux", "Dynamic FPS"];
   },
 
   async selectProfile(id: string): Promise<void> {

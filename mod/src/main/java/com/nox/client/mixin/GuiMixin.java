@@ -24,13 +24,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class GuiMixin {
 	@Shadow @Final private Minecraft minecraft;
 
-	@Shadow
-	private void renderCrosshair(GuiGraphics g, DeltaTracker time) {}
-
 	@Inject(method = "render", at = @At("TAIL"))
 	private void nox$hud(GuiGraphics g, DeltaTracker time, CallbackInfo ci) {
 		if (!minecraft.options.hideGui) Hud.render(g);
-		else if (Modules.CLEAN.on && Modules.CLEAN_CROSS.is("Keep")) renderCrosshair(g, time);
+	}
+
+	@WrapOperation(method = "renderEffects", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+	private void nox$effectBack(GuiGraphics g, RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, Operation<Void> normal) {
+		if (!Modules.EFFECTS.on || !Hud.effectBack(g, x, y, w, h)) normal.call(g, pipeline, sprite, x, y, w, h);
 	}
 
 	/** The icon moves up a little to make room for its timer. */

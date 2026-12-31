@@ -58,8 +58,8 @@ public final class Picture {
 		long now = System.nanoTime();
 		double dt = (now - last) / 1e9;
 		last = now;
-		// The same trail at any FPS. After a pause the old picture no longer fits.
-		float keep = BLUR.on && dt < 0.25 ? (float) Math.pow(0.55 + 0.4 * BLUR_STRENGTH.get() / 100, dt * 60) : 0;
+		// The same short trail at any FPS: at full strength it fades in 40 ms. After a pause the old picture no longer fits.
+		float keep = BLUR.on && dt < 0.25 ? (float) Math.exp(-dt / (0.0004 * BLUR_STRENGTH.get())) : 0;
 
 		CommandEncoder gpu = RenderSystem.getDevice().createCommandEncoder();
 		try (GpuBuffer.MappedView view = gpu.mapBuffer(values.currentBuffer(), false, true)) {
