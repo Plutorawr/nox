@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -21,6 +22,9 @@ public class Nox implements ClientModInitializer {
 	public static final KeyMapping MENU = key("bar", GLFW.GLFW_KEY_RIGHT_SHIFT);
 	public static final KeyMapping ZOOM = key("zoom", GLFW.GLFW_KEY_C);
 	public static final KeyMapping SPRINT = key("sprint", GLFW.GLFW_KEY_LEFT_CONTROL);
+	public static final KeyMapping WAY_NEW = key("waypoint", GLFW.GLFW_KEY_B);
+	public static final KeyMapping WAY_LIST = key("waypoints", GLFW.GLFW_KEY_U);
+	public static final KeyMapping WAY_SHOW = key("waypoints_show", GLFW.GLFW_KEY_H);
 	/** Keys that were already down in the last tick. */
 	private static final Set<KeyMapping> held = new HashSet<>();
 
@@ -33,7 +37,7 @@ public class Nox implements ClientModInitializer {
 
 	/** The key a module is used with, if it needs one. */
 	static KeyMapping keyOf(Module m) {
-		return m == Modules.ZOOM ? ZOOM : m == Modules.SPRINT ? SPRINT : m == Modules.BOXES ? Minecraft.getInstance().options.keyDebugShowHitboxes : null;
+		return m == Modules.ZOOM ? ZOOM : m == Modules.SPRINT ? SPRINT : m == Modules.WAYS ? WAY_NEW : m == Modules.BOXES ? Minecraft.getInstance().options.keyDebugShowHitboxes : null;
 	}
 
 	private static KeyMapping key(String name, int code) {
@@ -42,7 +46,7 @@ public class Nox implements ClientModInitializer {
 
 	public void onInitializeClient() {
 		Config.load();
-		for (KeyMapping k : new KeyMapping[] { MENU, ZOOM, SPRINT }) KeyBindingHelper.registerKeyBinding(k);
+		for (KeyMapping k : new KeyMapping[] { MENU, ZOOM, SPRINT, WAY_NEW, WAY_LIST, WAY_SHOW }) KeyBindingHelper.registerKeyBinding(k);
 		ClientTickEvents.END_CLIENT_TICK.register(Nox::tick);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
 	}
@@ -50,6 +54,17 @@ public class Nox implements ClientModInitializer {
 	private static void tick(Minecraft mc) {
 		while (MENU.consumeClick()) if (mc.level != null && mc.screen == null) mc.setScreen(new Menu());
 		if (tapped(SPRINT) && Modules.SPRINT.on) Pvp.toggleSprint(mc);
+		Waypoints.tick(mc);
+		boolean add = tapped(WAY_NEW), list = tapped(WAY_LIST), show = tapped(WAY_SHOW);
+		if (mc.player != null && mc.screen == null) {
+			if (add) mc.setScreen(new NewWaypoint());
+			else if (list) mc.setScreen(new Menu(Menu.WAYS));
+			else if (show) {
+				Modules.WAYS.on = !Modules.WAYS.on;
+				mc.gui.setOverlayMessage(Component.literal(Modules.WAYS.on ? "Waypoints on" : "Waypoints off"), false);
+				Config.save();
+			}
+		}
 		World.tick(mc);
 		Pvp.tick(mc);
 	}

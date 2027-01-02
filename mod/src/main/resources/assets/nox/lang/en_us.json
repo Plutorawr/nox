@@ -2,5 +2,8 @@
   "key.category.nox.keys": "Nox",
   "key.nox.bar": "Open Nox",
   "key.nox.zoom": "Zoom",
-  "key.nox.sprint": "Toggle sprint"
+  "key.nox.sprint": "Toggle sprint",
+  "key.nox.waypoint": "New waypoint",
+  "key.nox.waypoints": "Waypoint list",
+  "key.nox.waypoints_show": "Show waypoints"
 }

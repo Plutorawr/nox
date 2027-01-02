@@ -31,7 +31,8 @@ import java.util.Map;
 public final class Menu extends Screen {
 	private static final int SIDE = 216, PAD = 26, HEAD = 130, TILE = 208, TILE_H = 136, STRIP = 38, GAP = 12, PANEL = 286, R = 8;
 	private static final int MODULES = 0, KEYS = 1, SETTINGS = 2;
-	private static final String[] TITLES = { "Modules", "Keys", "Settings" }, SORTS = { "On first", "A to Z", "By category" };
+	static final int WAYS = 3;
+	private static final String[] TITLES = { "Modules", "Keys", "Settings", "Waypoints" }, SORTS = { "On first", "A to Z", "By category" };
 
 	/** Something clickable, in screen pixels. `of` is the module it changes, if any. */
 	private record Spot(int x, int y, int w, int h, Runnable click, Runnable rightClick, Drag drag, Module of) {
@@ -64,6 +65,11 @@ public final class Menu extends Screen {
 	private String query = "";
 	private boolean typing, reveal;
 	private KeyMapping binding;
+	/** How far the lists of keys and waypoints are scrolled. */
+	private float rows, rowsTo;
+	private int rowsMax;
+	private Waypoints.Point naming, deleting;
+	private Field name;
 
 	private boolean arranging;
 	private Module moving;
@@ -79,13 +85,18 @@ public final class Menu extends Screen {
 	private float blur;
 	private int panelMax;
 	/** False while the key that opened the menu is still held down. */
-	private boolean armed = !Nox.MENU.isDown();
+	private boolean armed = !Nox.MENU.isDown() && !Nox.WAY_LIST.isDown();
 	private double since;
 	private long last = System.nanoTime();
 	private double mx, my;
 
 	public Menu() {
+		this(MODULES);
+	}
+
+	Menu(int page) {
 		super(Component.literal("Nox"));
+		this.page = page;
 		sorted();
 	}
 
@@ -106,6 +117,7 @@ public final class Menu extends Screen {
 
 	@Override
 	public void removed() {
+		named();
 		trying = toTry = moving = dragged = null;
 		dragging = null;
 		binding = null;
@@ -205,7 +217,8 @@ public final class Menu extends Screen {
 			if (page == MODULES) {
 				tabs(d, dt);
 				grid(d, dt);
-			} else if (page == KEYS) keys(d);
+			} else if (page == KEYS) keys(d, dt);
+			else if (page == WAYS) waypoints(d, dt);
 			else settings(d);
 		}
 		if (opened != null) shown = opened;
@@ -259,7 +272,8 @@ public final class Menu extends Screen {
 		nav(d, y, "menu-mods", "Modules", page == MODULES, () -> open(MODULES));
 		nav(d, y + d.px(46), "menu-hud", "Move HUD", false, () -> arranging = true);
 		nav(d, y + d.px(92), "menu-keys", "Keys", page == KEYS, () -> open(KEYS));
-		nav(d, y + d.px(138), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
+		nav(d, y + d.px(138), "ways", "Waypoints", page == WAYS, () -> open(WAYS));
+		nav(d, y + d.px(184), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
 
 		int face = d.px(34), top = d.height - d.px(16) - face;
 		if (minecraft.player != null) PlayerFaceRenderer.draw(d.g, minecraft.player.getSkin(), d.px(22), top, face, Draw.alpha(0xFFFFFFFF, d.fade));
@@ -281,6 +295,7 @@ public final class Menu extends Screen {
 		opened = null;
 		typing = false;
 		binding = null;
+		rows = rowsTo = 0;
 		since = 0;
 	}
 
@@ -290,6 +305,18 @@ public final class Menu extends Screen {
 		boolean hover = spot(right, y, h, h, this::onClose);
 		if (hover) d.round(right, y, h, h, r, 0x1FFFFFFF);
 		d.icon("close", right, y, h, h, d.px(20), 1.7, hover ? Draw.TEXT : Draw.SOFT);
+		if (page == WAYS && minecraft.player != null) {
+			int w = d.textWidth("New", Type.TEXT) + d.px(50), x = right - d.px(10) - w;
+			hover = spot(x, y, w, h, () -> {
+				var p = Waypoints.here(minecraft);
+				Waypoints.add(p);
+				rowsTo = 0;
+				name(p);
+			});
+			d.round(x, y, w, h, r, hover ? 0xFFFFFFFF : Draw.ACCENT);
+			d.icon("plus", x + d.px(12), y, d.px(17), h, d.px(17), 2, Draw.INK);
+			d.text("New", x + d.px(36), y + d.px(24), Draw.INK, Type.TEXT);
+		}
 		if (page != MODULES) return;
 
 		int w = d.textWidth(SORTS[sort], Type.TEXT) + d.px(50), x = right - d.px(10) - w;
@@ -587,11 +614,88 @@ public final class Menu extends Screen {
 
 	// ---- the other pages ----
 
-	private void keys(Draw d) {
-		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = d.px(88);
+	/** Starts a list of rows that can be scrolled, and says where the first one is. */
+	private int list(Draw d, float dt, int count) {
+		int top = d.px(82), view = d.height - top, content = count * d.px(66) + d.px(PAD);
+		rowsMax = Math.max(0, content - view);
+		rowsTo = Math.max(0, Math.min(rowsMax, rowsTo));
+		rows = near(rows, rowsTo, dt, 20);
+		clip(d, d.px(SIDE), top, d.width, d.height);
+		return top + d.px(6) - Math.round(rows);
+	}
+
+	private void waypoints(Draw d, float dt) {
+		var all = Waypoints.all();
+		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = list(d, dt, all.size());
 		float menu = d.fade;
-		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes };
-		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes" }, icons = { "menu-mods", "zoom", "sprint", "boxes" };
+		if (minecraft.player == null) all = List.of();
+		else if (all.isEmpty()) d.text("No waypoints yet", left, d.px(108), Draw.SOFT, Type.TEXT);
+		// The newest is on top.
+		for (int i = 0; i < all.size(); i++) {
+			var p = all.get(all.size() - 1 - i);
+			float in = rise(i);
+			d.fade = menu * in;
+			int top = y + d.px(10 * (1 - in)), bh = d.px(36), by = top + (h - bh) / 2, x = left + w - d.px(11), size = d.px(26);
+			d.round(left, top, w, h, d.px(R), Draw.alpha(Draw.BLACK, 0.34f));
+			d.round(left + d.px(16), top + (h - size) / 2, size, size, d.px(6), (p.on ? 0xFF000000 : 0x59000000) | p.rgb);
+
+			// Gone for good, so it takes a second click.
+			boolean sure = deleting == p;
+			int bw = sure ? d.textWidth("Delete", Type.TEXT) + d.px(24) : bh;
+			x -= bw;
+			int end = x - d.px(4) - bh;
+			boolean hover = over(x, by, bw, bh);
+			if (sure) d.round(x, by, bw, bh, d.px(6), hover ? 0xFFFF7A7A : 0xFFFF5C5C);
+			else if (hover) d.round(x, by, bw, bh, d.px(6), 0x1FFFFFFF);
+			if (sure) d.centred("Delete", x, bw, by + d.px(23), Draw.INK, Type.TEXT);
+			else d.icon("close", x, by, bh, bh, d.px(16), 1.7, hover ? Draw.TEXT : Draw.SOFT);
+			boolean eye = over(end, by, bh, bh);
+			if (eye) d.round(end, by, bh, bh, d.px(6), 0x1FFFFFFF);
+			d.icon(p.on ? "fov" : "hidden", end, by, bh, bh, d.px(20), 1.7, eye ? Draw.TEXT : Draw.SOFT);
+
+			int text = left + d.px(56);
+			if (naming == p) name.draw(d, text, top + d.px(26));
+			else d.text(p.name, text, top + d.px(26), p.on ? Draw.TEXT : Draw.SOFT, Type.TEXT);
+			d.text(Waypoints.about(minecraft, p), text, top + d.px(44), Draw.SOFT, Type.SMALL);
+
+			spot(text - d.px(6), top, end - text, h, () -> name(p));
+			spot(left + d.px(8), top, d.px(42), h, () -> Waypoints.nextColour(p));
+			spot(end, by, bh, bh, () -> {
+				p.on = !p.on;
+				Waypoints.save();
+			});
+			spot(x, by, bw, bh, () -> {
+				if (sure) Waypoints.remove(p);
+				else deleting = p;
+			});
+			y += h + d.px(8);
+		}
+		d.fade = menu;
+		unclip(d);
+	}
+
+	private boolean over(int x, int y, int w, int h) {
+		return live && mx >= x && my >= Math.max(y, clip[1]) && mx < x + w && my < y + h;
+	}
+
+	/** Starts typing a waypoint's name in its row. */
+	private void name(Waypoints.Point p) {
+		naming = p;
+		name = new Field(p.name);
+	}
+
+	private void named() {
+		if (naming == null) return;
+		if (!name.text.isBlank()) naming.name = name.text.trim();
+		naming = null;
+		Waypoints.save();
+	}
+
+	private void keys(Draw d, float dt) {
+		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes, Nox.WAY_NEW, Nox.WAY_LIST, Nox.WAY_SHOW };
+		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes", "New waypoint", "Waypoint list", "Show waypoints" }, icons = { "menu-mods", "zoom", "sprint", "boxes", "plus", "ways", "fov" };
+		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = list(d, dt, all.length);
+		float menu = d.fade;
 		for (int i = 0; i < all.length; i++) {
 			KeyMapping key = all[i];
 			float in = rise(i);
@@ -621,6 +725,7 @@ public final class Menu extends Screen {
 			y += h + d.px(8);
 		}
 		d.fade = menu;
+		unclip(d);
 	}
 
 	/** Something else in the game that uses the same key. */
@@ -691,6 +796,8 @@ public final class Menu extends Screen {
 			return true;
 		}
 		typing = false;
+		named();
+		deleting = null;
 		// The last one drawn is on top.
 		for (int i = spots.size() - 1; i >= 0; i--) {
 			Spot s = spots.get(i);
@@ -756,7 +863,8 @@ public final class Menu extends Screen {
 		float u = Draw.scale(w.getWidth(), w.getHeight()), by = (float) dy * 90 * u;
 		mouse();
 		if (opened != null && panelMax > 0 && mx >= w.getWidth() - (PANEL + PAD) * u) panelScrollTo -= by;
-		else scrollTo -= by;
+		else if (page == MODULES) scrollTo -= by;
+		else rowsTo -= by;
 		return true;
 	}
 
@@ -768,6 +876,11 @@ public final class Menu extends Screen {
 			else bind(binding, InputConstants.getKey(e));
 			// The new key is still down: it shouldn't close the menu by repeating.
 			armed = false;
+			return true;
+		}
+		if (naming != null) {
+			if (escape || e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER) named();
+			else name.key(e);
 			return true;
 		}
 		if (escape && arranging) {
@@ -782,7 +895,7 @@ public final class Menu extends Screen {
 		}
 		// A letter as the menu's key is a letter while searching.
 		boolean letter = typing && e.key() >= GLFW.GLFW_KEY_SPACE && e.key() <= GLFW.GLFW_KEY_GRAVE_ACCENT;
-		if (Nox.MENU.matches(e) && !letter) {
+		if ((Nox.MENU.matches(e) || page == WAYS && Nox.WAY_LIST.matches(e)) && !letter) {
 			if (armed) onClose();
 			return true;
 		}
@@ -798,6 +911,10 @@ public final class Menu extends Screen {
 	/** Typing anywhere in the list searches it. */
 	@Override
 	public boolean charTyped(CharacterEvent e) {
+		if (naming != null) {
+			name.typed(e);
+			return true;
+		}
 		if (page != MODULES || arranging || !armed || !e.isAllowedChatCharacter() || query.length() >= 20) return true;
 		String c = e.codepointAsString();
 		if (query.isEmpty() && c.isBlank()) return true;

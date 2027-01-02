@@ -14,7 +14,7 @@ import java.util.Map;
 
 /** Saves the menu's choices. Nox passes one file for all profiles; without Nox it's in the config folder. */
 final class Config {
-	private static final Path FILE = System.getProperty("nox.modules") != null
+	static final Path FILE = System.getProperty("nox.modules") != null
 		? Path.of(System.getProperty("nox.modules"))
 		: FabricLoader.getInstance().getConfigDir().resolve("nox-modules.json");
 
@@ -83,13 +83,18 @@ final class Config {
 			}
 			all.add(m.id, o);
 		}
+		write(FILE, all);
+	}
+
+	/** First beside the old file, so a crash can't leave half of one. */
+	static void write(Path file, JsonElement what) {
 		try {
-			Files.createDirectories(FILE.toAbsolutePath().getParent());
-			Path tmp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
-			Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(all));
-			Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING);
+			Files.createDirectories(file.toAbsolutePath().getParent());
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(what));
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
 		} catch (IOException e) {
-			Nox.LOG.warn("Couldn't save {}", FILE, e);
+			Nox.LOG.warn("Couldn't save {}", file, e);
 		}
 	}
 }

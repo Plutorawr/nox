@@ -73,11 +73,6 @@ public final class World {
 			f.skyEnd = Math.min(f.skyEnd, end);
 			f.cloudEnd = Math.min(f.cloudEnd, end * 2);
 		}
-		float view = Speed.view(distance);
-		if (view < distance) {
-			f.renderDistanceEnd = view;
-			f.renderDistanceStart = view - Math.max(4, Math.min(64, view / 5));
-		}
 	}
 
 	public static Vector4f fogColour(Vector4f normal) {

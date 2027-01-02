@@ -27,11 +27,6 @@ import static com.nox.client.Modules.*;
 
 /** Performance modules. */
 public final class Speed {
-	/** How much of the normal view Auto distance shows, from 0 to 1. */
-	private static float share = 1;
-	private static float time, good;
-	private static int frames;
-
 	/** True while blocks and biomes give off their own particles. */
 	public static boolean scenery;
 	/** Scenery that starts elsewhere. */
@@ -44,30 +39,6 @@ public final class Speed {
 	/** Crits, potions, explosions, totems and broken blocks always stay. */
 	public static boolean hidden(ParticleOptions kind) {
 		return CALM.on && (scenery ? kind.getType() != ParticleTypes.BLOCK_MARKER : DECORATION.contains(kind.getType()));
-	}
-
-	static void frame(float dt) {
-		if (!AUTO_DISTANCE.on) {
-			share = 1;
-			return;
-		}
-		time += dt;
-		frames++;
-		if (time < 0.5f) return;
-		float fps = frames / time, target = AUTO_FPS.get();
-		// A capped game sits a little under its limit, which isn't slow.
-		if (fps < target * 0.93f) {
-			share *= Math.max(0.8f, fps / target);
-			good = 0;
-		} else if (fps > target * 0.97f && (good += time) > 3) share = Math.min(1, share * 1.04f);
-		share = Math.max(0.05f, share);
-		time = 0;
-		frames = 0;
-	}
-
-	/** Bringing the fog closer lets Sodium skip what's behind it, without reloading any chunks. */
-	static float view(float distance) {
-		return AUTO_DISTANCE.on ? Math.max(Math.min(distance, AUTO_MIN.get() * 16), distance * share) : distance;
 	}
 
 	private static boolean far(double x, double y, double z) {

@@ -21,7 +21,6 @@ public final class View {
 		float to = ZOOM.on && (Nox.ZOOM.isDown() || Menu.trying(ZOOM)) ? ZOOM_AMOUNT.get() : 1;
 		zoom = ZOOM_EASE.is("Instant") ? to : zoom + (to - zoom) * (1 - (float) Math.exp(-dt * 12));
 		if (Math.abs(zoom - 1) < 0.002f && to == 1) zoom = 1;
-		Speed.frame(dt);
 	}
 
 	/** The game's own setting stops at 110. */
@@ -67,7 +66,7 @@ public final class View {
 		// A hit from the side, where the old and the new style differ.
 		if (m == SHAKE) p.animateHurt(90);
 		// Only the picture of a swing: nothing is sent to the server.
-		if (m == SWING) {
+		if (m == ITEM) {
 			p.swinging = true;
 			p.swingTime = -1;
 			p.swingingArm = InteractionHand.MAIN_HAND;

@@ -78,6 +78,11 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
         - Keystrokes: clicks per second are in the mouse keys (the CPS counter is gone), and there are many more settings. Clean screen is gone. F3+B switches Hitboxes.
         - Motion blur, Strength Auto (standard): averages the FPS over about a second and picks the percentage whose trail looks the same (Light: 17% at 56 FPS, 10% at 137, 5% at 800). Look: Light, Medium, Strong. Light matches the 5% the user had chosen at high FPS. Manual keeps the slider.
         - Measured in a small flat test area (1600x900, after warming up): nothing on 1341 FPS, the whole HUD 1006 (about 0.25 ms per picture), motion blur 1288.
+    - **Third round (2026-12-31, tested in the game, not released):**
+        - Auto distance and Particles are gone (Calm particles stays). Swing speed is a setting of Held item, standard 100%.
+        - Status effects: the timer and the icon stay inside the edge of the box.
+        - Waypoints (`Waypoints.java`, `NewWaypoint.java`, page in `Menu.java`): B marks the place, U opens the list, H shows or hides them. A dot, with name and distance when aimed at. A world keeps its list in its own folder (`nox-waypoints.json`), servers in `waypoints/<address>.json` beside the settings, shared by all profiles.
+        - 13 markers cost about 0.06 ms per picture. Not tried on a real server yet.
     - **Left:** the user picks from the suggestions for performance and other modules.
 
 ## Not planned (on purpose)

@@ -34,11 +34,11 @@ abstract class GuiMixin {
 		if (!Modules.EFFECTS.on || !Hud.effectBack(g, x, y, w, h)) normal.call(g, pipeline, sprite, x, y, w, h);
 	}
 
-	/** The icon moves up a little to make room for its timer. */
+	/** The icon moves up as far as the box's edge allows, to make room for its timer. */
 	@WrapOperation(method = "renderEffects", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V"))
 	private void nox$effect(GuiGraphics g, RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, int colour, Operation<Void> normal, @Local MobEffectInstance effect) {
 		boolean timer = Modules.EFFECTS.on;
-		normal.call(g, pipeline, sprite, x, timer ? y - 2 : y, w, h, colour);
+		normal.call(g, pipeline, sprite, x, timer ? y - 1 : y, w, h, colour);
 		if (timer) Hud.effect(g, x - 3, y - 3, effect);
 	}
 

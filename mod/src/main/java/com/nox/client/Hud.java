@@ -73,8 +73,9 @@ public final class Hud {
 		if (mc.screen != null) leaving = null;
 		// While they're being moved, the menu draws the counters on top of itself.
 		if (mc.screen instanceof Menu menu && menu.arranging()) return;
-		if (leaving == null && Arrays.stream(MOVABLE).noneMatch(m -> m.on)) return;
+		if (leaving == null && !Waypoints.any() && Arrays.stream(MOVABLE).noneMatch(m -> m.on)) return;
 		Draw d = new Draw(g);
+		Waypoints.draw(d);
 		widgets(d, null, -1, -1);
 		if (leaving != null && !leaving.drawLeaving(d)) {
 			leaving = null;
@@ -114,7 +115,7 @@ public final class Hud {
 	}
 
 	/** Text with a soft shadow, so it can be read on anything. */
-	private static void label(Draw d, String s, int x, int baseline, int argb, Draw.Type t) {
+	static void label(Draw d, String s, int x, int baseline, int argb, Draw.Type t) {
 		int by = Math.max(1, d.px(1));
 		d.text(s, x + by, baseline + by, 0x80000000, t);
 		d.text(s, x, baseline, argb, t);
@@ -410,13 +411,13 @@ public final class Hud {
 		return true;
 	}
 
-	/** The time left inside the game's own box for an effect; x and y are the box's corner. */
+	/** The time left inside the game's own box for an effect; x and y are the box's corner. Its edge is 2 thick, so there's room from 2 to 22. */
 	public static void effect(GuiGraphics g, int x, int y, MobEffectInstance effect) {
 		int scale = Minecraft.getInstance().getWindow().getGuiScale(), seconds = effect.getDuration() / 20;
 		String time = effect.isInfiniteDuration() ? "" : seconds >= 3600 ? seconds / 3600 + "h" : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
 		int colour = EFFECT_COLOUR.argb(1);
-		small(g, time, x + 12, y + 23, 0.5f, scale, colour);
-		if (EFFECT_LEVEL.is("Show") && effect.getAmplifier() > 0) small(g, String.valueOf(effect.getAmplifier() + 1), x + 20, y + 9, 0.5f, scale, colour);
+		small(g, time, x + 12, y + 21, 0.5f, scale, colour);
+		if (EFFECT_LEVEL.is("Show") && effect.getAmplifier() > 0) small(g, String.valueOf(effect.getAmplifier() + 1), x + 19, y + 9, 0.5f, scale, colour);
 	}
 
 	/** Minecraft's own letters at about half their size, but always in whole screen pixels. Centred, by the bottom edge. */

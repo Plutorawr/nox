@@ -103,6 +103,11 @@ public final class Modules {
 	public static final Choice COORDS_FACING = shown("facing", "Facing", "Show");
 	public static final Colour COORDS_TEXT = text("Text");
 	public static final Module COORDS = new Module("coords", "Coordinates", COORDS_WAY, COORDS_FACING, COORDS_TEXT).on(new Back(null, 35));
+	public static final Choice WAY_NAME = new Choice("name", "Name", "Aimed at", "Aimed at", "Always");
+	public static final Choice WAY_FAR = shown("far", "Distance", "Show");
+	public static final Range WAY_SIZE = percent("size", "Size", 60, 200, 100);
+	public static final Range WAY_ALPHA = percent("alpha", "Strength", 20, 100, 100);
+	public static final Module WAYS = new Module("ways", "Waypoints", WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA).on(new Back(null, 0)).standard();
 
 	// ---- Camera and world ----
 	public static final Range VIVID_AMOUNT = percent("amt", "Saturation", 0, 300, 125);
@@ -129,9 +134,6 @@ public final class Modules {
 	public static final Range OUTLINE_WIDTH = range("w", "Thickness", 1, 6, 1, 3, "%.0f");
 	public static final Colour OUTLINE_COLOUR = new Colour("colour", "Colour", 0xFFFFFF, 0xB9B4FF, 0x000000, 0x57E0C2, 0xFFC04D);
 	public static final Module OUTLINE = new Module("outline", "Block outline", OUTLINE_WIDTH, OUTLINE_COLOUR);
-	public static final Range PARTICLE_AMOUNT = range("amt", "Amount", 0, 300, 10, 200, "%.0f%%");
-	public static final Range PARTICLE_SIZE = percent("size", "Size", 50, 200, 100);
-	public static final Module PARTICLES = new Module("parts", "Particles", PARTICLE_AMOUNT, PARTICLE_SIZE);
 	public static final Choice BLUR_MODE = new Choice("mode", "Strength", "Auto", "Auto", "Manual");
 	public static final Choice BLUR_LOOK = new Choice("look", "Look", "Light", "Light", "Medium", "Strong");
 	public static final Range BLUR_STRENGTH = percent("trail", "Manual strength", 1, 100, 20);
@@ -145,14 +147,10 @@ public final class Modules {
 	public static final Range ITEM_X = range("x", "Left / right", -50, 50, 1, 10, "%+.0f");
 	public static final Range ITEM_Y = range("y", "Down / up", -50, 50, 1, -10, "%+.0f");
 	public static final Range ITEM_SIZE = percent("size", "Size", 40, 150, 75);
-	public static final Module ITEM = new Module("item", "Held item", ITEM_X, ITEM_Y, ITEM_SIZE);
-	public static final Range SWING_SPEED = percent("spd", "Speed", 25, 200, 60);
-	public static final Module SWING = new Module("swing", "Swing speed", SWING_SPEED).tried("Try it");
+	public static final Range ITEM_SWING = percent("swing", "Swing speed", 25, 200, 100);
+	public static final Module ITEM = new Module("item", "Held item", ITEM_X, ITEM_Y, ITEM_SIZE, ITEM_SWING).tried("Try it");
 
 	// ---- Performance ----
-	public static final Range AUTO_FPS = range("fps", "Keep FPS above", 30, 240, 5, 60, "%.0f");
-	public static final Range AUTO_MIN = range("min", "Shortest view", 4, 16, 1, 6, "%.0f chunks");
-	public static final Module AUTO_DISTANCE = new Module("auto", "Auto distance", AUTO_FPS, AUTO_MIN);
 	public static final Range FAR_DISTANCE = range("dist", "Hide beyond", 8, 64, 4, 32, "%.0f blocks");
 	public static final Module FAR_DETAILS = new Module("far", "Far details", FAR_DISTANCE);
 	public static final Module FLAT_DROPS = new Module("flat", "Flat drops");
@@ -186,9 +184,9 @@ public final class Modules {
 
 		List<Group> groups = List.of(
 			new Group("PvP", List.of(SHAKE, HIT, FOOD, SPRINT, BOXES, SHIELD, WIDE)),
-			new Group("Hud", List.of(EFFECTS, ARMOUR, CROSSHAIR, KEYSTROKES, FPS, PING, COORDS)),
-			new Group("Camera and world", List.of(VIVID, GAMMA, SKY, BLUR, ZOOM, CINEMATIC, STEADY_VIEW, ITEM, SWING, TIME, WEATHER, FOG, GRADING, OUTLINE, PARTICLES)),
-			new Group("Performance", List.of(AUTO_DISTANCE, FAR_DETAILS, FLAT_DROPS, FLAT_ITEMS, CALM)));
+			new Group("Hud", List.of(EFFECTS, ARMOUR, CROSSHAIR, KEYSTROKES, FPS, PING, COORDS, WAYS)),
+			new Group("Camera and world", List.of(VIVID, GAMMA, SKY, BLUR, ZOOM, CINEMATIC, STEADY_VIEW, ITEM, TIME, WEATHER, FOG, GRADING, OUTLINE)),
+			new Group("Performance", List.of(FAR_DETAILS, FLAT_DROPS, FLAT_ITEMS, CALM)));
 		ALL = groups.stream().flatMap(g -> g.modules().stream()).toList();
 		GROUPS = Stream.concat(Stream.of(new Group("All", ALL)), groups.stream()).toList();
 	}

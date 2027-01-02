@@ -12,7 +12,7 @@ abstract class LivingEntityMixin {
 	/** Only how your own arm looks. Attack speed is decided by the server and doesn't change. */
 	@ModifyReturnValue(method = "getCurrentSwingDuration", at = @At("RETURN"))
 	private int nox$swing(int ticks) {
-		if (!Modules.SWING.on || (Object) this != Minecraft.getInstance().player) return ticks;
-		return Math.max(1, Math.round(ticks * 100 / Modules.SWING_SPEED.get()));
+		if (!Modules.ITEM.on || (Object) this != Minecraft.getInstance().player) return ticks;
+		return Math.max(1, Math.round(ticks * 100 / Modules.ITEM_SWING.get()));
 	}
 }
