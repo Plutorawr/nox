@@ -23,6 +23,7 @@ abstract class SpecialModelWrapperMixin {
 		if (!(renderer instanceof ShieldSpecialRenderer) || owner == null || !(from instanceof DataComponentMap map)) return from;
 		boolean held = where.firstPerson() || where == ItemDisplayContext.THIRD_PERSON_LEFT_HAND || where == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
 		int row = held ? Pvp.shield(owner.asLivingEntity(), stack) : 0;
-		return row == 0 ? from : new ShieldTint(map, row);
+		float alpha = held ? Pvp.shieldAlpha(owner.asLivingEntity()) : 1;
+		return row == 0 && alpha == 1 ? from : new ShieldTint(map, row, alpha);
 	}
 }

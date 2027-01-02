@@ -26,7 +26,7 @@ import static com.nox.client.Modules.*;
 
 /** Everything on screen while playing: counters, keystrokes, armour, timers and the crosshair. */
 public final class Hud {
-	private static final Module[] MOVABLE = { FPS, PING, COORDS, SPRINT, ARMOUR, KEYSTROKES };
+	private static final Module[] MOVABLE = { MAP, FPS, PING, COORDS, SPRINT, ARMOUR, KEYSTROKES };
 	/** These wait in the top left corner, below each other. */
 	private static final List<Module> CORNER = List.of(FPS, PING, COORDS, KEYSTROKES);
 	private static final EquipmentSlot[] ARMOUR_SLOTS = { EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET };
@@ -97,7 +97,8 @@ public final class Hud {
 			if (!shown(m, mx >= 0)) continue;
 			any = true;
 			int[] r = place(d, m);
-			if (m == KEYSTROKES) keys(d, mc, r[0], r[1]);
+			if (m == MAP) Minimap.draw(d, mc, r[0], r[1], r[2]);
+			else if (m == KEYSTROKES) keys(d, mc, r[0], r[1]);
 			else if (m == ARMOUR) armour(d, mc, r[0], r[1], r[2], r[3], mx >= 0);
 			else {
 				m.back.draw(d, r[0], r[1], r[2], r[3]);
@@ -231,6 +232,7 @@ public final class Hud {
 
 	private static int[] size(Draw d, Module m) {
 		if (m == ARMOUR) return armourSize(d);
+		if (m == MAP) return new int[] { Minimap.size(d), Minimap.size(d) };
 		if (m == KEYSTROKES) return new int[] { keyUnit(d) * 3 + keyGap(d) * 2, keysHeight(d) };
 		String[] lines = lines(Minecraft.getInstance(), m);
 		int in = m.back.argb() == 0 ? 0 : d.px(8);
@@ -252,6 +254,7 @@ public final class Hud {
 	private static int[] start(Draw d, Module m, int w, int h) {
 		int edge = d.px(8), gap = d.px(4), x = edge, y = edge;
 		if (m == SPRINT) return new int[] { edge, d.height - edge - h };
+		if (m == MAP) return new int[] { d.width - edge - w, Minimap.top(Minecraft.getInstance(), edge) };
 		if (m == ARMOUR) return beforeHotbar(d, w, h, edge);
 		if (m == PING && waits(FPS)) x += size(d, FPS)[0] + gap;
 		if (m == FPS || m == PING) return new int[] { x, y };

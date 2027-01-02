@@ -31,8 +31,8 @@ import java.util.Map;
 public final class Menu extends Screen {
 	private static final int SIDE = 216, PAD = 26, HEAD = 130, TILE = 208, TILE_H = 136, STRIP = 38, GAP = 12, PANEL = 286, R = 8;
 	private static final int MODULES = 0, KEYS = 1, SETTINGS = 2;
-	static final int WAYS = 3;
-	private static final String[] TITLES = { "Modules", "Keys", "Settings", "Waypoints" }, SORTS = { "On first", "A to Z", "By category" };
+	static final int WAYS = 3, PACKS = 4;
+	private static final String[] TITLES = { "Modules", "Keys", "Settings", "Waypoints", "Packs" }, SORTS = { "On first", "A to Z", "By category" };
 
 	/** Something clickable, in screen pixels. `of` is the module it changes, if any. */
 	private record Spot(int x, int y, int w, int h, Runnable click, Runnable rightClick, Drag drag, Module of) {
@@ -62,7 +62,8 @@ public final class Menu extends Screen {
 	private boolean live;
 	private int page;
 	private Module opened, shown;
-	private String query = "";
+	String query = "";
+	private final PackPage packs = new PackPage(this);
 	private boolean typing, reveal;
 	private KeyMapping binding;
 	/** How far the lists of keys and waypoints are scrolled. */
@@ -86,7 +87,7 @@ public final class Menu extends Screen {
 	private int panelMax;
 	/** False while the key that opened the menu is still held down. */
 	private boolean armed = !Nox.MENU.isDown() && !Nox.WAY_LIST.isDown();
-	private double since;
+	double since;
 	private long last = System.nanoTime();
 	private double mx, my;
 
@@ -118,6 +119,7 @@ public final class Menu extends Screen {
 	@Override
 	public void removed() {
 		named();
+		packs.leaving = true;
 		trying = toTry = moving = dragged = null;
 		dragging = null;
 		binding = null;
@@ -219,6 +221,7 @@ public final class Menu extends Screen {
 				grid(d, dt);
 			} else if (page == KEYS) keys(d, dt);
 			else if (page == WAYS) waypoints(d, dt);
+			else if (page == PACKS) packs(d, dt);
 			else settings(d);
 		}
 		if (opened != null) shown = opened;
@@ -249,16 +252,16 @@ public final class Menu extends Screen {
 		return dragging == null && s.has(mx, my);
 	}
 
-	private boolean spot(int x, int y, int w, int h, Runnable click) {
+	boolean spot(int x, int y, int w, int h, Runnable click) {
 		return spot(x, y, w, h, click, null, null, null);
 	}
 
-	private void clip(Draw d, int x, int y, int right, int bottom) {
+	void clip(Draw d, int x, int y, int right, int bottom) {
 		clip = new int[] { x, y, right, bottom };
 		d.g.enableScissor(x, y, right, bottom);
 	}
 
-	private void unclip(Draw d) {
+	void unclip(Draw d) {
 		clip = new int[] { 0, 0, d.width, d.height };
 		d.g.disableScissor();
 	}
@@ -273,7 +276,8 @@ public final class Menu extends Screen {
 		nav(d, y + d.px(46), "menu-hud", "Move HUD", false, () -> arranging = true);
 		nav(d, y + d.px(92), "menu-keys", "Keys", page == KEYS, () -> open(KEYS));
 		nav(d, y + d.px(138), "ways", "Waypoints", page == WAYS, () -> open(WAYS));
-		nav(d, y + d.px(184), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
+		nav(d, y + d.px(184), "packs", "Packs", page == PACKS, () -> open(PACKS));
+		nav(d, y + d.px(230), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
 
 		int face = d.px(34), top = d.height - d.px(16) - face;
 		if (minecraft.player != null) PlayerFaceRenderer.draw(d.g, minecraft.player.getSkin(), d.px(22), top, face, Draw.alpha(0xFFFFFFFF, d.fade));
@@ -291,7 +295,10 @@ public final class Menu extends Screen {
 
 	private void open(int to) {
 		if (to == page) return;
+		if (page == PACKS) packs.close();
 		page = to;
+		lineX = -1;
+		if (!query.isEmpty()) search("");
 		opened = null;
 		typing = false;
 		binding = null;
@@ -312,6 +319,11 @@ public final class Menu extends Screen {
 			d.icon("plus", x + d.px(12), y, d.px(17), h, d.px(17), 2, Draw.INK);
 			d.text("New", x + d.px(36), y + d.px(24), Draw.INK, Type.TEXT);
 		}
+		if (page == PACKS) {
+			int room = packs.buttons(d, right, y, h), title = d.px(SIDE + PAD) + d.textWidth(TITLES[page], Type.HEAD) + d.px(20);
+			int w = Math.min(d.px(220), room - d.px(10) - title);
+			if (w > d.px(80)) searchField(d, room - d.px(10) - w, y, w, h);
+		}
 		if (page != MODULES) return;
 
 		int w = d.textWidth(SORTS[sort], Type.TEXT) + d.px(50), x = right - d.px(10) - w;
@@ -324,8 +336,12 @@ public final class Menu extends Screen {
 		d.text(SORTS[sort], x + d.px(38), y + d.px(24), Draw.TEXT, Type.TEXT);
 
 		w = d.px(220);
-		x -= d.px(10) + w;
-		hover = spot(x, y, w, h, () -> typing = true);
+		searchField(d, x - d.px(10) - w, y, w, h);
+	}
+
+	private void searchField(Draw d, int x, int y, int w, int h) {
+		int r = d.px(R);
+		boolean hover = spot(x, y, w, h, () -> typing = true);
 		d.round(x, y, w, h, r, Draw.alpha(Draw.BLACK, hover || typing ? 0.6f : 0.38f));
 		if (typing) d.outline(x, y, w, h, r, d.px(2), Draw.ACCENT);
 		d.icon("search", x + d.px(12), y, d.px(17), h, d.px(17), 1.7, Draw.SOFT);
@@ -335,17 +351,25 @@ public final class Menu extends Screen {
 	}
 
 	private void tabs(Draw d, float dt) {
+		var groups = Modules.GROUPS;
+		tabs(d, dt, groups.stream().map(g -> g.name()).toArray(String[]::new), groups.stream().mapToInt(g -> g.modules().size()).toArray(), tab, i -> {
+			tab = i;
+			refill();
+		});
+	}
+
+	void tabs(Draw d, float dt, String[] names, int[] counts, int chosen, java.util.function.IntConsumer pick) {
 		int start = d.px(SIDE + PAD), left = start, y = d.px(80), h = d.px(36);
-		for (int i = 0; i < Modules.GROUPS.size(); i++) {
-			var group = Modules.GROUPS.get(i);
-			String count = String.valueOf(group.modules().size());
-			int name = d.textWidth(group.name(), Type.TEXT), w = name + d.px(6) + d.textWidth(count, Type.SMALL), index = i;
+		int all = 0;
+		for (int i = 0; i < names.length; i++) all += d.textWidth(names[i] + counts[i], Type.TEXT) + d.px(32);
+		boolean narrow = start + all > d.width;
+		for (int i = 0; i < names.length; i++) {
+			String count = narrow ? "" : String.valueOf(counts[i]);
+			int name = d.textWidth(names[i], Type.TEXT), w = name + d.px(6) + d.textWidth(count, Type.SMALL), index = i;
 			boolean hover = spot(left - d.px(10), y, w + d.px(20), h, () -> {
-				if (tab == index) return;
-				tab = index;
-				refill();
+				if (index != chosen) pick.accept(index);
 			});
-			if (i == tab) {
+			if (i == chosen) {
 				if (lineX < 0) {
 					lineX = left - start;
 					lineW = w;
@@ -353,7 +377,7 @@ public final class Menu extends Screen {
 				lineX = near(lineX, left - start, dt, 18);
 				lineW = near(lineW, w, dt, 18);
 			}
-			d.text(group.name(), left, y + d.px(22), i == tab || hover ? Draw.TEXT : Draw.SOFT, Type.TEXT);
+			d.text(names[i], left, y + d.px(22), i == chosen || hover ? Draw.TEXT : Draw.SOFT, Type.TEXT);
 			d.text(count, left + name + d.px(6), y + d.px(22), Draw.SOFT, Type.SMALL);
 			left += w + d.px(26);
 		}
@@ -422,7 +446,7 @@ public final class Menu extends Screen {
 		}
 	}
 
-	private float rise(int i) {
+	float rise(int i) {
 		float in = (float) clamp((since - Math.min(i, 14) * 0.014) / 0.2);
 		return 1 - (1 - in) * (1 - in) * (1 - in);
 	}
@@ -609,6 +633,10 @@ public final class Menu extends Screen {
 
 	// ---- the other pages ----
 
+	private void packs(Draw d, float dt) {
+		packs.draw(d, dt, d.px(SIDE + PAD));
+	}
+
 	/** Starts a list of rows that can be scrolled, and says where the first one is. */
 	private int list(Draw d, float dt, int count) {
 		int top = d.px(82), view = d.height - top, content = count * d.px(66) + d.px(PAD);
@@ -687,8 +715,8 @@ public final class Menu extends Screen {
 	}
 
 	private void keys(Draw d, float dt) {
-		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes, Nox.WAY_NEW, Nox.WAY_LIST, Nox.WAY_SHOW };
-		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes", "New waypoint", "Waypoint list", "Show waypoints" }, icons = { "menu-mods", "zoom", "sprint", "boxes", "plus", "ways", "fov" };
+		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes, Nox.WAY_NEW, Nox.WAY_LIST, Nox.WAY_SHOW, Nox.MAP_SHOW, Nox.FREECAM };
+		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes", "New waypoint", "Waypoint list", "Show waypoints", "Show minimap", "Freecam" }, icons = { "menu-mods", "zoom", "sprint", "boxes", "plus", "ways", "fov", "map", "free" };
 		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = list(d, dt, all.length);
 		float menu = d.fade;
 		for (int i = 0; i < all.length; i++) {
@@ -773,7 +801,7 @@ public final class Menu extends Screen {
 	}
 
 	/** Moves towards a goal, fast at first, and really arrives. */
-	private static float near(float from, float to, float dt, float speed) {
+	static float near(float from, float to, float dt, float speed) {
 		float next = from + (to - from) * (1 - (float) Math.exp(-dt * speed));
 		return Math.abs(to - next) < 0.002f ? to : next;
 	}
@@ -858,6 +886,7 @@ public final class Menu extends Screen {
 		float u = Draw.scale(w.getWidth(), w.getHeight()), by = (float) dy * 90 * u;
 		mouse();
 		if (opened != null && panelMax > 0 && mx >= w.getWidth() - (PANEL + PAD) * u) panelScrollTo -= by;
+		else if (page == PACKS) packs.scroll(mx, by, u, w.getWidth());
 		else if (page == MODULES) scrollTo -= by;
 		else rowsTo -= by;
 		return true;
@@ -883,7 +912,7 @@ public final class Menu extends Screen {
 			moving = null;
 			return true;
 		}
-		if ((typing || page == MODULES && !query.isEmpty()) && e.key() == GLFW.GLFW_KEY_BACKSPACE) {
+		if ((typing || searches() && !query.isEmpty()) && e.key() == GLFW.GLFW_KEY_BACKSPACE) {
 			typing = true;
 			if (!query.isEmpty()) search((e.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0 ? "" : query.substring(0, query.length() - 1));
 			return true;
@@ -910,18 +939,23 @@ public final class Menu extends Screen {
 			name.typed(e);
 			return true;
 		}
-		if (page != MODULES || arranging || !armed || !e.isAllowedChatCharacter() || query.length() >= 20) return true;
+		if (!searches() || arranging || !armed || !e.isAllowedChatCharacter() || query.length() >= 20) return true;
 		String c = e.codepointAsString();
 		if (query.isEmpty() && c.isBlank()) return true;
 		typing = true;
-		tab = 0;
+		if (page == MODULES) tab = 0;
 		search(query + c);
 		return true;
 	}
 
+	private boolean searches() {
+		return page == MODULES || page == PACKS;
+	}
+
 	private void search(String to) {
 		query = to;
-		refill();
+		if (page == PACKS) packs.refill();
+		else refill();
 		// Without the rising: that would flicker with every letter.
 		since = 1;
 	}

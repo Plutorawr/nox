@@ -2,6 +2,7 @@ package com.nox.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.nox.client.Freecam;
 import com.nox.client.Glass;
 import com.nox.client.Modules;
 import com.nox.client.Picture;
@@ -57,6 +58,17 @@ abstract class GameRendererMixin {
 		if (!Modules.STEADY_VIEW.on || minecraft.player != null && minecraft.player.isScoping()) return;
 		fovModifier = oldFovModifier = 1;
 		ci.cancel();
+	}
+
+	/** The player's steps and hits don't move a view that's somewhere else. */
+	@Inject(method = { "bobView", "bobHurt" }, at = @At("HEAD"), cancellable = true)
+	private void nox$still(CallbackInfo ci) {
+		if (Freecam.active()) ci.cancel();
+	}
+
+	@ModifyReturnValue(method = "shouldRenderBlockOutline", at = @At("RETURN"))
+	private boolean nox$aim(boolean shown) {
+		return shown && !Freecam.active();
 	}
 
 	@ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))

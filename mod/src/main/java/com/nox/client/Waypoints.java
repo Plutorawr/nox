@@ -45,6 +45,11 @@ public final class Waypoints {
 			shape = null;
 		}
 
+		/** Above its blocks, where its marker is. */
+		Vec3 middle() {
+			return shape().middle;
+		}
+
 		private Shape shape() {
 			if (shape == null) shape = Shape.of(this);
 			return shape;
@@ -231,7 +236,7 @@ public final class Waypoints {
 		save();
 	}
 
-	private static String world(Minecraft mc) {
+	static String world(Minecraft mc) {
 		return mc.level.dimension().identifier().toString();
 	}
 

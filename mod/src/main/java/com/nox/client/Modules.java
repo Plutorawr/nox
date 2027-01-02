@@ -53,10 +53,11 @@ public final class Modules {
 	public static final Module BOXES = new Module("boxes", "Hitboxes", BOX_WHO, BOX_WIDTH, BOX_LINE, BOX_FILL, BOX_COLOUR, BOX_AIMED, BOX_EYES, BOX_LOOK, BOX_EXTRA);
 	public static final Choice SHIELD_WHO = new Choice("who", "Shields of", "Everyone", "You", "Everyone");
 	public static final Choice SHIELD_SHOW = new Choice("show", "Colour when", "Disabled", "Disabled", "Blocking too");
-	public static final Range SHIELD_STRENGTH = percent("amt", "Strength", 10, 100, 45);
+	public static final Range SHIELD_STRENGTH = percent("amt", "Colour strength", 10, 100, 45);
 	public static final Colour SHIELD_DOWN = new Colour("down", "Disabled", 0xE8505B, 0xFFFFFF, 0xB9B4FF, 0x000000, 0xFFC04D);
 	public static final Colour SHIELD_UP = new Colour("up", "Blocking", 0xFFFFFF, 0xB9B4FF, 0x57E0C2, 0x3FA9FF, 0xFFC04D);
-	public static final Module SHIELD = new Module("shield", "Shield status", SHIELD_WHO, SHIELD_SHOW, SHIELD_STRENGTH, SHIELD_DOWN, SHIELD_UP);
+	public static final Range SHIELD_ALPHA = percent("alpha", "Shield opacity", 0, 100, 100);
+	public static final Module SHIELD = new Module("shield", "Shield status", SHIELD_WHO, SHIELD_ALPHA, SHIELD_SHOW, SHIELD_STRENGTH, SHIELD_DOWN, SHIELD_UP);
 	public static final Range WIDE_FOV = range("fov", "Field of view", 30, 170, 1, 130, "%.0f");
 	public static final Module WIDE = new Module("wide", "FOV", WIDE_FOV);
 
@@ -110,8 +111,24 @@ public final class Modules {
 	public static final Range WAY_LINE = percent("line", "Block edges", 0, 100, 100);
 	public static final Range WAY_FILL = percent("fill", "Block fill", 0, 100, 25);
 	public static final Module WAYS = new Module("ways", "Waypoints", WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA, WAY_LINE, WAY_FILL).on(new Back(null, 0)).standard();
+	public static final Range MAP_SIZE = range("size", "Size", 90, 300, 10, 150, "%.0f");
+	public static final Range MAP_RANGE = range("range", "Zoom", 16, 128, 8, 48, "%.0f blocks");
+	public static final Choice MAP_SHAPE = new Choice("shape", "Shape", "Round", "Round", "Square");
+	public static final Choice MAP_TURN = new Choice("turn", "Turns with", "Nothing", "Nothing", "You");
+	public static final Choice MAP_WHO = new Choice("who", "Show", "All", "None", "Players", "Mobs too", "All");
+	public static final Range MAP_NEAR = range("near", "Within", 8, 128, 8, 64, "%.0f blocks");
+	public static final Choice MAP_FACES = new Choice("faces", "Players as", "Heads", "Heads", "Dots");
+	public static final Choice MAP_WAYS = shown("ways", "Waypoints", "Show");
+	public static final Range MAP_ALPHA = percent("alpha", "Strength", 20, 100, 100);
+	public static final Module MAP = new Module("map", "Minimap", MAP_SIZE, MAP_RANGE, MAP_SHAPE, MAP_TURN, MAP_WHO, MAP_NEAR, MAP_FACES, MAP_WAYS, MAP_ALPHA);
 
 	// ---- Camera and world ----
+	public static final Range FREE_SPEED = range("speed", "Speed", 2, 60, 1, 12, "%.0f blocks/s");
+	public static final Choice FREE_WAY = new Choice("way", "Forward", "Level", "Level", "Where you look");
+	public static final Choice FREE_HIT = new Choice("hit", "When you get hit", "Go back", "Go back", "Stay");
+	public static final Module FREECAM = new Module("free", "Freecam", FREE_SPEED, FREE_WAY, FREE_HIT);
+	public static final Range SKIES_ALPHA = percent("alpha", "Strength", 10, 100, 100);
+	public static final Module SKIES = new Module("skies", "Pack skies", SKIES_ALPHA).standard();
 	public static final Range VIVID_AMOUNT = percent("amt", "Saturation", 0, 300, 125);
 	public static final Module VIVID = new Module("vivid", "Colour saturation", VIVID_AMOUNT);
 	public static final Range GAMMA_AMOUNT = range("amt", "Brightness", 0, 1500, 50, 1000, "%.0f%%");
@@ -179,6 +196,8 @@ public final class Modules {
 		BLUR_STRENGTH.when(() -> BLUR_MODE.is("Manual"));
 		SPRINT_TEXT.when(() -> SPRINT_STATUS.is("Show"));
 		SHIELD_UP.when(() -> !SHIELD_SHOW.is("Disabled"));
+		MAP_NEAR.when(() -> !MAP_WHO.is("None"));
+		MAP_FACES.when(() -> !MAP_WHO.is("None"));
 		CROSS_SIZE.when(() -> !CROSS_LINES.is("None"));
 		CROSS_GAP.when(() -> !CROSS_LINES.is("None") && !CROSS_LINES.is("Arrow"));
 		CROSS_LINE.when(() -> !CROSS_LINES.is("None") || !CROSS_FRAME.is("None"));
@@ -188,8 +207,8 @@ public final class Modules {
 
 		List<Group> groups = List.of(
 			new Group("PvP", List.of(SHAKE, HIT, FOOD, SPRINT, BOXES, SHIELD, WIDE)),
-			new Group("Hud", List.of(EFFECTS, ARMOUR, CROSSHAIR, KEYSTROKES, FPS, PING, COORDS, WAYS)),
-			new Group("Camera and world", List.of(VIVID, GAMMA, SKY, BLUR, ZOOM, CINEMATIC, STEADY_VIEW, ITEM, TIME, WEATHER, FOG, GRADING, OUTLINE)),
+			new Group("Hud", List.of(EFFECTS, ARMOUR, CROSSHAIR, KEYSTROKES, FPS, PING, COORDS, WAYS, MAP)),
+			new Group("Camera and world", List.of(FREECAM, VIVID, GAMMA, SKY, SKIES, BLUR, ZOOM, CINEMATIC, STEADY_VIEW, ITEM, TIME, WEATHER, FOG, GRADING, OUTLINE)),
 			new Group("Performance", List.of(FAR_DETAILS, FLAT_DROPS, FLAT_ITEMS, CALM)));
 		ALL = groups.stream().flatMap(g -> g.modules().stream()).toList();
 		GROUPS = Stream.concat(Stream.of(new Group("All", ALL)), groups.stream()).toList();

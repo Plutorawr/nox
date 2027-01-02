@@ -136,6 +136,11 @@ public final class Pvp {
 		return !me && e.tickCount < disabled.getOrDefault(e, 0) ? DOWN : 0;
 	}
 
+	/** How visible a held shield is, from 0 to 1. */
+	public static float shieldAlpha(LivingEntity e) {
+		return SHIELD.on && e != null && (e == Minecraft.getInstance().player || SHIELD_WHO.is("Everyone")) ? SHIELD_ALPHA.get() / 100 : 1;
+	}
+
 	/** Servers don't say whose shield is disabled, but everyone nearby hears it break. An axe disables it for 5 seconds. */
 	public static void shieldBroke(double x, double y, double z) {
 		Minecraft mc = Minecraft.getInstance();

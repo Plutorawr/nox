@@ -5,5 +5,7 @@
   "key.nox.sprint": "Toggle sprint",
   "key.nox.waypoint": "New waypoint",
   "key.nox.waypoints": "Waypoint list",
-  "key.nox.waypoints_show": "Show waypoints"
+  "key.nox.waypoints_show": "Show waypoints",
+  "key.nox.freecam": "Freecam",
+  "key.nox.minimap": "Show minimap"
 }

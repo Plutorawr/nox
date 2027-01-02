@@ -3,6 +3,7 @@
   "package": "com.nox.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BannerRendererMixin",
     "BlockEntityRenderDispatcherMixin",
     "CameraMixin",
     "ClientLevelDataMixin",
@@ -25,6 +26,7 @@
     "LightTextureMixin",
     "LivingEntityMixin",
     "LocalPlayerMixin",
+    "MinecraftMixin",
     "MouseHandlerMixin",
     "OverlayTextureAccessor",
     "ParticleEngineMixin",

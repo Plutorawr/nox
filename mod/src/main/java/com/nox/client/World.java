@@ -46,7 +46,7 @@ public final class World {
 	}
 
 	static boolean paused(Module m) {
-		return shaders && (m == FOG || m == SKY);
+		return shaders && (m == FOG || m == SKY || m == SKIES);
 	}
 
 	public static long time(long real) {

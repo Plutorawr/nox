@@ -236,6 +236,30 @@ public class Probe implements ClientModInitializer {
 			var p = mc.player;
 			log(String.format("state %s: sprinting=%s speed=%.3f food=%d sat=%.1f using=%s blocking=%s hurt=%d health=%.1f effects=%d gui=%s", s.get("state").getAsString(), p.isSprinting(), p.getDeltaMovement().horizontalDistance(), p.getFoodData().getFoodLevel(), p.getFoodData().getSaturationLevel(), p.isUsingItem(), p.isBlocking(), p.hurtTime, p.getHealth(), p.getActiveEffects().size(), mc.getWindow().getGuiScale()));
 		}
+		if (s.has("packs")) {
+			var repo = mc.getResourcePackRepository();
+			repo.reload();
+			var ids = new java.util.ArrayList<>(repo.getSelectedIds());
+			ids.removeIf(i -> i.startsWith("file/"));
+			for (var p : s.getAsJsonArray("packs")) ids.add(p.getAsString());
+			repo.setSelected(ids);
+			mc.options.updateResourcePacks(repo);
+			log("packs " + repo.getSelectedIds());
+		}
+		// Another player who only exists on this screen.
+		if (s.has("friend")) {
+			var p = s.getAsJsonArray("friend");
+			var f = new net.minecraft.client.player.RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Friend"));
+			f.setId(900000 + steps.size() + at);
+			f.snapTo(p.get(0).getAsDouble(), p.get(1).getAsDouble(), p.get(2).getAsDouble(), 180, 0);
+			f.setYHeadRot(180);
+			f.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
+			mc.level.addEntity(f);
+		}
+		if (s.has("where")) {
+			var c = mc.gameRenderer.getMainCamera();
+			log(s.get("where").getAsString() + " player=" + mc.player.position() + " yaw=" + mc.player.getYRot() + " camera=" + c.position() + " yaw=" + c.yRot() + " pitch=" + c.xRot() + " swinging=" + mc.player.swinging + " hurt=" + mc.player.hurtTime);
+		}
 		if (s.has("quit")) mc.stop();
 		wait = s.has("wait") ? s.get("wait").getAsInt() : 0;
 	}

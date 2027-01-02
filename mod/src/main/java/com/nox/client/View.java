@@ -18,6 +18,7 @@ public final class View {
 		long now = System.nanoTime();
 		float dt = Math.min(0.1f, (now - last) / 1e9f);
 		last = now;
+		Freecam.frame();
 		float to = ZOOM.on && (Nox.ZOOM.isDown() || Menu.trying(ZOOM)) ? ZOOM_AMOUNT.get() : 1;
 		zoom = ZOOM_EASE.is("Instant") ? to : zoom + (to - zoom) * (1 - (float) Math.exp(-dt * 12));
 		if (Math.abs(zoom - 1) < 0.002f && to == 1) zoom = 1;
@@ -35,7 +36,7 @@ public final class View {
 	}
 
 	public static boolean handHidden() {
-		return zoom > 1.6f;
+		return zoom > 1.6f || Freecam.active();
 	}
 
 	/** Changes a mouse movement: slower while zoomed, spread over time with Cinematic. */
