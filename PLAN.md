@@ -67,7 +67,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **Other pages:** Move HUD (drag the counters over the sharp game), Keys (change or remove Nox's keys, warns when the game uses the same one), Settings (darkness and blur).
     - **How it's drawn:** `Shapes.java` makes corners and icons at the exact pixel size; the icons' shapes are in `mod/icons.mjs` (`node mod/icons.mjs` after changing one). `Glass.java` blurs a quarter-size copy. In one test the open menu ran at about 230 to 340 FPS, 146 with Minecraft's own blur (measured in a separate run); closed it costs nothing measurable (610 FPS with and without counters).
     - **Modules from the user's list (done 2026-12-30, not released yet), all tested in the game:** a PvP tab with Hurtcam (old or new style, 0 to 200%), Damage tint, Saturation (food, as an edge around the hunger icons), Toggle sprint (Left Control, on = always sprinting when the game allows it, off = never), Hitboxes, Shield status (blocking, going up, disabled) and FOV (30 to 170). Hud: Status effects (timers inside the game's own boxes), Armour status, Ping counter, Coordinates, more crosshair options. Camera and world (one tab now): Colour saturation (moved out of Grading), Gamma, and Sky with horizon, stars, sun and moon.
-    - **Fair on servers:** hitboxes and coordinates stay hidden when a server switches them off, hitboxes never show through walls or around invisible players, and sprinting follows the game's own rules. Two modules are the exception, by the user's own choice (2027-01-02): Freecam and the minimap work everywhere without limits, which many servers forbid.
+    - **Fair on servers:** hitboxes and coordinates stay hidden when a server switches them off, hitboxes never show through walls or around invisible players, and sprinting follows the game's own rules. Three modules are the exception, by the user's own choice (2027-01-02): Freecam and the map work everywhere without limits, and Fog can hide fog; many servers forbid such things.
     - **Good to know:** BadOptimizations keeps the old brightness unless Minecraft's own setting changes, so Gamma asks for a refresh itself (`LightTextureMixin`). Shield colours use spare rows of the game's hit tint picture (`Pvp.java`).
     - **Measured (Ryzen 5 5600, RTX 3060, 1600x900):** nothing on 585 to 595 FPS, hitboxes 574 to 586, all counters 559, Colour saturation 532. FOV 130 with five others: 477, probably because more of the world is in view.
     - **Second round after the user's own test (2026-12-30, tested in the game, not released):**
@@ -98,6 +98,15 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **The same mod from both sites** is recognised by the id inside its file, so Fabric API and the like are never there twice.
     - Mods whose authors only allow downloads on CurseForge's website aren't shown.
     - **Tested:** against a pretend CurseForge with the documented answers (`cargo test` in `src-tauri`), Modrinth for real. **Not tested:** the real CurseForge with a key.
+
+16. ✅ **Maps, fog and all of Modrinth** (2027-01-02).
+    - **World map** (`WorldMap.java`, `Atlas.java`, key J or the menu): everything seen so far, also after a restart. Drag, zoom, click for a new waypoint. The Map module records all loaded chunks, also while the small map is hidden (M). Saved as pictures of 512x512 blocks: in the world's own folder (`nox-map`), for servers in `maps` beside Nox's settings, apart for each world behind one address. No measurable FPS cost (on 1000/953, off 963/955).
+    - **Death waypoints:** the last 3 (0 to 10) are kept. One that's renamed stays for good.
+    - **Fog:** switched on, it hides water, lava and powder snow fog (each can be shown again). Distance fog can be Custom, Normal or Off (the Nether's too). By the user's choice this can show more than other players see. Blindness and darkness always stay.
+    - **Freecam** flies 30 blocks a second from the start (was 12), up to 120.
+    - **Mods panel:** the whole list for the profile's version, loaded while scrolling, and also resource packs and shaders (Modrinth only). A shader brings Iris along. After a version change, packs and shaders just stay.
+    - **Speed mods** that the Performance switch adds aren't offered in the list. With the switch off they are.
+    - A saved CurseForge key is now found again after a restart.
 
 ## Not planned (on purpose)
 Forge/NeoForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.

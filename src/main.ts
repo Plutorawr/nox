@@ -1,4 +1,4 @@
-import { api, type Accounts, type AccountView, type InstalledMod, type ModHit, type Profile, type Site } from "./api";
+import { api, type Accounts, type AccountView, type InstalledMod, type Kind, type ModHit, type Profile, type Site } from "./api";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 import { turntable } from "./turntable";
 import { dust } from "./ambient";
@@ -54,6 +54,14 @@ let hits: ModHit[] = [];
 let searching = false;
 let modError = "";
 let site: Site = "modrinth";
+let kind: Kind = "mod";
+const KINDS = {
+  mod: { own: "Your mods", none: "Fabric mods", find: "Search mods" },
+  resourcepack: { own: "Your resource packs", none: "resource packs", find: "Search resource packs" },
+  shader: { own: "Your shaders", none: "shaders", find: "Search shaders" },
+};
+let nextHits: number | null = null; // where the next part of the site's list starts
+let loadingMore = false;
 let curseReady = false; // the player has added a CurseForge key
 let askKey = false; // the field for the key is open
 let keyText = "";
@@ -67,7 +75,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const BLANK: Profile = { id: "", name: "", version: "", loader: "Fabric", performance: true };
 const current = (): Profile => profiles.find((p) => p.id === selected) ?? profiles[0] ?? BLANK;
-const activeMods = () => installed.filter((m) => !m.disabled).length;
+const activeMods = () => installed.filter((m) => !m.disabled && (m.kind ?? "mod") === "mod").length;
 const modCount = (n: number) => (n ? `${n} mod${n === 1 ? "" : "s"}` : "no mods");
 /** A text button that rolls up to a lavender copy of itself. */
 const roll = (text: string, attrs: string) => `<button class="roll" ${attrs}><span data-t="${esc(text)}">${esc(text)}</span></button>`;
@@ -152,25 +160,63 @@ async function setKey(key: string) {
   else renderMods();
 }
 
-function setSite(to: Site) {
+function setSite(to: Site, what: Kind = "mod") {
   site = to;
+  // From CurseForge only mods.
+  kind = what;
   askKey = false;
   keyText = "";
   modError = "";
   hits = [];
   for (const b of $("mod-sites").querySelectorAll<HTMLElement>("[data-site]")) b.setAttribute("aria-pressed", String(b.dataset.site === to));
+  for (const b of $("mod-kinds").querySelectorAll<HTMLElement>("[data-kind]")) b.setAttribute("aria-pressed", String(b.dataset.kind === what));
+  $("mod-kinds").hidden = to !== "modrinth";
+  const field = $("mod-search") as HTMLInputElement;
+  field.placeholder = KINDS[what].find;
+  field.setAttribute("aria-label", KINDS[what].find);
+  $("mod-list").scrollTop = 0;
   search(0);
+}
+
+/** What's installed is already at the top, except while searching. */
+const visibleHits = (list: ModHit[]) => list.filter((h) => query.trim() || !installed.some((m) => m.projectId === h.projectId));
+const hitTile = (h: ModHit) =>
+  modTile(h.projectId, h.title, h.icon, `<span>${esc(h.description)}</span><em>${fmtDownloads(h.downloads)}</em>`, modButton(h.projectId, h.title));
+
+/** Close to the end of the list, the next part of it is added. */
+async function moreHits() {
+  const list = $("mod-list"), cur = current();
+  if (loadingMore || searching || nextHits === null || !modsOpen() || list.scrollHeight - list.scrollTop - list.clientHeight > 900) return;
+  const seq = searchSeq;
+  loadingMore = true;
+  try {
+    const r = await api.searchMods(cur.id, query, site, kind, nextHits);
+    if (seq === searchSeq) {
+      // The order can shift in between, so some may come twice.
+      const fresh = r.hits.filter((h) => !hits.some((o) => o.projectId === h.projectId));
+      hits.push(...fresh);
+      nextHits = r.next;
+      if ($("mod-list").querySelector("#mod-hits")) $("mod-hits").insertAdjacentHTML("beforeend", visibleHits(fresh).map(hitTile).join(""));
+      else renderMods();
+    }
+  } catch {
+    // Offline for a moment: scrolling on tries again.
+    loadingMore = false;
+    return;
+  }
+  loadingMore = false;
+  moreHits();
 }
 
 function renderMods() {
   const q = query.trim();
   const neededBy = (id: string) =>
     installed.filter((m) => m.deps.includes(id)).map((m) => m.title).join(", ");
-  const own = q ? [] : installed;
+  const own = q ? [] : installed.filter((m) => (m.kind ?? "mod") === kind);
   const parts: string[] = [];
   if (modError) parts.push(`<div class="mod-error" role="alert">${esc(modError)}</div>`);
   if (own.length) {
-    parts.push(`<div class="mhd">Your mods</div><div class="mtiles">`);
+    parts.push(`<div class="mhd">${KINDS[kind].own}</div><div class="mtiles">`);
     for (const m of own) {
       const needer = m.auto ? neededBy(m.projectId) : "";
       const line = m.disabled
@@ -180,7 +226,7 @@ function renderMods() {
     }
     parts.push(`</div>`);
   }
-  const shown = hits.filter((h) => q || !installed.some((m) => m.projectId === h.projectId));
+  const shown = visibleHits(hits);
   const curse = site === "curseforge", asking = curse && (askKey || !curseReady);
   const change = curse && curseReady && !asking ? roll("Change key", 'data-key="change"') : "";
   parts.push(`<div class="mhd"><span>${asking ? "Your CurseForge key" : q ? "Results" : `Popular on ${curse ? "CurseForge" : "Modrinth"}`}</span>${change}</div>`);
@@ -190,12 +236,10 @@ function renderMods() {
     return;
   }
   if (searching && !shown.length) parts.push(`<div class="empty">Searching…</div>`);
-  else if (!shown.length) parts.push(`<div class="empty">${q ? `No Fabric mods for this version match “${esc(q)}”` : "Nothing to show"}</div>`);
+  else if (!shown.length) parts.push(`<div class="empty">${q ? `No ${KINDS[kind].none} for this version match “${esc(q)}”` : "Nothing to show"}</div>`);
   else
     parts.push(
-      `<div class="mtiles">${shown
-        .map((h) => modTile(h.projectId, h.title, h.icon, `<span>${esc(h.description)}</span><em>${fmtDownloads(h.downloads)}</em>`, modButton(h.projectId, h.title)))
-        .join("")}</div>`,
+      `<div class="mtiles" id="mod-hits">${shown.map(hitTile).join("")}</div>`,
     );
   $("mod-list").innerHTML = parts.join("");
 }
@@ -219,22 +263,26 @@ function search(delay = 300) {
   const cur = current();
   if (!cur.id || !modsOpen()) return;
   const seq = ++searchSeq;
+  nextHits = null;
   searching = site === "modrinth" || curseReady;
   if (!searching) return renderMods();
   renderMods();
   searchTimer = window.setTimeout(async () => {
     try {
-      const r = await api.searchMods(cur.id, query, site);
+      const r = await api.searchMods(cur.id, query, site, kind, 0);
       if (seq !== searchSeq) return;
-      hits = r;
+      hits = r.hits;
+      nextHits = r.next;
       modError = "";
     } catch (e) {
       if (seq !== searchSeq) return;
       hits = [];
+      nextHits = null;
       modError = String(e);
     }
     searching = false;
     renderMods();
+    moreHits();
   }, delay);
 }
 
@@ -703,6 +751,12 @@ $("open-mods").addEventListener("click", () => {
   setModsOpen(true);
   (document.activeElement as HTMLElement | null)?.blur();
   $("mod-search").focus();
+  // The key may have been added in an earlier session.
+  api.curseReady().then((ready) => {
+    if (ready === curseReady) return;
+    curseReady = ready;
+    if (site === "curseforge") search(0);
+  }, () => {});
   search(0);
 });
 $("close-mods").addEventListener("click", () => {
@@ -719,6 +773,11 @@ $("mod-sites").addEventListener("click", (e) => {
   const to = (e.target as HTMLElement).closest<HTMLElement>("[data-site]")?.dataset.site as Site | undefined;
   if (to && to !== site) setSite(to);
 });
+$("mod-kinds").addEventListener("click", (e) => {
+  const to = (e.target as HTMLElement).closest<HTMLElement>("[data-kind]")?.dataset.kind as Kind | undefined;
+  if (to && to !== kind) setSite(site, to);
+});
+$("mod-list").addEventListener("scroll", moreHits, { passive: true });
 $("mod-list").addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement;
   if (t.id === "key-text") keyText = t.value;

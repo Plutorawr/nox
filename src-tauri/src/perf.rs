@@ -275,6 +275,29 @@ pub async fn prepare_pack(app: &AppHandle, pack: &Pack, game: &str) -> Vec<PathB
     }
 }
 
+/// A mod the Performance switch adds.
+pub struct Added {
+    /// On Modrinth. Empty if that isn't known right now.
+    project: String,
+    title: String,
+}
+
+impl Added {
+    /// CurseForge has its own numbers, so there the name decides: "FerriteCore (Fabric)" is FerriteCore.
+    pub fn is(&self, project: &str, title: &str) -> bool {
+        let plain = |t: &str| t.split(['(', '[']).next().unwrap_or_default().chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+        self.project == project || (self.project.is_empty() || project.starts_with(crate::curse::PREFIX)) && plain(&self.title) == plain(title)
+    }
+}
+
+/// The speed mods a version gets. Without internet, all it could get.
+pub async fn added(app: &AppHandle, version: &str) -> Vec<Added> {
+    match resolve(app, &SPEED, version).await {
+        Ok(set) => set.items.into_iter().filter(|i| !i.title.is_empty()).map(|i| Added { project: i.project, title: i.title }).collect(),
+        Err(_) => SPEED.mods.iter().map(|(_, t)| Added { project: String::new(), title: t.to_string() }).collect(),
+    }
+}
+
 /// Names of the speed mods a version gets, for the profile editor.
 #[tauri::command]
 pub async fn perf_info(app: AppHandle, version: String) -> Result<Vec<String>, String> {
@@ -311,6 +334,18 @@ mod tests {
         assert!(ok(json!(">=1.0 <2"), "1.9.9"));
         assert!(!ok(json!("~1.17"), "1.17.1"));
         assert!(ok(json!("*"), "anything"));
+    }
+
+    #[test]
+    fn speed_mods_are_recognised_on_both_sites() {
+        let it = |project: &str, title: &str| Added { project: project.into(), title: title.into() };
+        assert!(it("AANobbMI", "Sodium").is("AANobbMI", "Sodium"));
+        // Another mod with the same name on Modrinth is another mod.
+        assert!(!it("AANobbMI", "Sodium").is("other", "Sodium"));
+        assert!(it("uXXizFIs", "FerriteCore").is("cf:459857", "FerriteCore (Fabric)"));
+        assert!(it("x", "Entity Culling").is("cf:448233", "EntityCulling [Fabric/Forge]"));
+        assert!(!it("AANobbMI", "Sodium").is("cf:1", "Sodium Extra"));
+        assert!(it("", "Lithium").is("gvQqBUqZ", "Lithium"));
     }
 
     #[test]

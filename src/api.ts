@@ -45,6 +45,13 @@ export interface Profiles {
 }
 
 export type Site = "modrinth" | "curseforge";
+export type Kind = "mod" | "resourcepack" | "shader";
+
+/** A part of a site's list, and where the next part starts if there's more. */
+export interface Hits {
+  hits: ModHit[];
+  next: number | null;
+}
 
 export interface ModHit {
   projectId: string;
@@ -63,6 +70,7 @@ export interface InstalledMod {
   deps: string[];
   disabled?: boolean; // switched off: no version for the profile's Minecraft version
   icon?: string | null;
+  kind?: Kind; // a mod if it isn't there
 }
 
 export interface ModsUpdate {
@@ -240,14 +248,19 @@ export const api = {
     return !!key;
   },
 
-  async searchMods(profileId: string, query: string, site: Site): Promise<ModHit[]> {
-    if (inTauri) return invoke<ModHit[]>("mods_search", { profileId, query, site });
+  async searchMods(profileId: string, query: string, site: Site, kind: Kind, from: number): Promise<Hits> {
+    if (inTauri) return invoke<Hits>("mods_search", { profileId, query, site, kind, from });
     const { MODS } = await import("./data");
     await new Promise((r) => setTimeout(r, 250));
     const q = query.trim().toLowerCase();
-    return MODS.filter((m) => !q || `${m.name} ${m.desc}`.toLowerCase().includes(q)).map((m, i) => ({
-      projectId: site === "curseforge" ? `cf:${m.id}` : m.id, title: m.name, description: m.desc, icon: null, downloads: 9_000_000 - i * 700_000,
+    const fast = fakeProfiles().profiles.find((p) => p.id === profileId)?.performance ? await api.perfInfo("1.21.4") : [];
+    const other = { mod: "Mod", resourcepack: "Pack", shader: "Shader" }[kind];
+    const all = [...(kind === "mod" ? MODS.filter((m) => !fast.includes(m.name)) : []), ...Array.from({ length: 180 }, (_, i) => ({ id: `${kind}-${i + 1}`, name: `${other} ${i + 1}`, desc: "Only in this preview" }))]
+      .filter((m) => !q || `${m.name} ${m.desc}`.toLowerCase().includes(q));
+    const hits = all.slice(from, from + 50).map((m, i) => ({
+      projectId: site === "curseforge" ? `cf:${m.id}` : m.id, title: m.name, description: m.desc, icon: null, downloads: Math.round(9_000_000 / (from + i + 1)),
     }));
+    return { hits, next: from + 50 < all.length ? from + 50 : null };
   },
 
   async installedMods(profileId: string): Promise<InstalledMod[]> {
@@ -265,9 +278,10 @@ export const api = {
       const found = list.find((x) => x.projectId === id);
       if (found) { if (!auto) found.auto = false; return; }
       const m = MODS.find((x) => x.id === id.replace("cf:", ""));
-      list.push({ projectId: id, title: m?.name ?? id, version: "1.0.0", filename: `${id}.jar`, auto, deps });
+      const kind = (/^(resourcepack|shader)-/.exec(id)?.[1] ?? "mod") as Kind;
+      list.push({ projectId: id, title: m?.name ?? id, version: "1.0.0", filename: `${id}.jar`, auto, deps, kind });
     };
-    const deps = projectId === "iris" ? ["sodium"] : projectId === "modmenu" ? ["fabric-api"] : [];
+    const deps = projectId.startsWith("shader-") ? ["iris"] : projectId === "iris" ? ["sodium"] : projectId === "modmenu" ? ["fabric-api"] : [];
     add(projectId, false, deps);
     deps.forEach((d) => add(d, true, []));
     return storeFakeMods(profileId, list);

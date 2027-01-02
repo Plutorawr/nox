@@ -33,6 +33,42 @@ pub fn client() -> Result<reqwest::Client> {
     Ok(c)
 }
 
+/// What Nox can add to a profile. Each has its own folder in there.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Mod,
+    Resourcepack,
+    Shader,
+}
+
+impl Kind {
+    fn folder(self) -> &'static str {
+        match self {
+            Kind::Mod => "mods",
+            Kind::Resourcepack => "resourcepacks",
+            Kind::Shader => "shaderpacks",
+        }
+    }
+
+    /// What its files are made for, in Modrinth's words.
+    fn loader(self) -> &'static str {
+        match self {
+            Kind::Mod => "fabric",
+            Kind::Resourcepack => "minecraft",
+            Kind::Shader => "iris",
+        }
+    }
+
+    fn named(project_type: &Value) -> Option<Kind> {
+        serde_json::from_value(project_type.clone()).ok()
+    }
+}
+
+/// Iris on Modrinth: shaders do nothing without it.
+const IRIS: &str = "YL57xq9U";
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledMod {
@@ -51,6 +87,8 @@ pub struct InstalledMod {
     /// The mod's icon on its site's image server, if it has one.
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub kind: Kind,
 }
 
 /// Only icons from Modrinth's own image server are passed to the screen.
@@ -59,9 +97,9 @@ fn modrinth_icon(v: &Value) -> Option<String> {
 }
 
 impl InstalledMod {
-    /// The file's current name in the mods folder.
-    fn file_on_disk(&self) -> String {
-        if self.disabled { format!("{}.disabled", self.filename) } else { self.filename.clone() }
+    /// Where the file is right now, from the profile's folder.
+    fn place(&self) -> PathBuf {
+        Path::new(self.kind.folder()).join(if self.disabled { format!("{}.disabled", self.filename) } else { self.filename.clone() })
     }
 }
 
@@ -97,6 +135,7 @@ pub struct Found {
     /// Projects it needs.
     pub needs: Vec<String>,
     pub icon: Option<String>,
+    pub kind: Kind,
 }
 
 /// Both sites. CurseForge only with the player's key.
@@ -133,8 +172,15 @@ pub struct ModHit {
     pub downloads: u64,
 }
 
+/// A part of a site's list, and where the next one starts if there's more.
+#[derive(Serialize)]
+pub struct Hits {
+    pub hits: Vec<ModHit>,
+    pub next: Option<u64>,
+}
+
 fn mods_dir(app: &AppHandle, id: &str) -> Result<PathBuf> {
-    Ok(profiles::folder(app, id)?.join("mods"))
+    Ok(profiles::folder(app, id)?.join(Kind::Mod.folder()))
 }
 
 fn read_list(app: &AppHandle, id: &str) -> Result<Vec<InstalledMod>> {
@@ -160,11 +206,15 @@ fn fabric_profile(app: &AppHandle, id: &str) -> Result<Profile> {
     Ok(p)
 }
 
-/// A file name a site gave us, kept to a plain name inside the mods folder.
+/// A mod's file name a site gave us, kept to a plain name inside the mods folder.
 pub fn safe_filename(name: &str) -> Result<String> {
+    safe_name(name, ".jar")
+}
+
+fn safe_name(name: &str, end: &str) -> Result<String> {
     let ok = !name.is_empty()
         && name.len() <= 200
-        && name.ends_with(".jar")
+        && name.ends_with(end)
         && !name.contains(['/', '\\', ':'])
         && !name.starts_with('.');
     if ok { Ok(name.to_string()) } else { Err(anyhow!("the site sent an unexpected file name")) }
@@ -175,12 +225,16 @@ async fn get_json(c: &reqwest::Client, url: &str, query: &[(&str, String)]) -> R
     Ok(c.get(url).send().await?.error_for_status()?.json().await?)
 }
 
-/// The newest file of a project that fits this game version, preferring full releases.
+/// The newest file of a mod that fits this game version, preferring full releases.
 pub async fn best_version(c: &reqwest::Client, project: &str, game: &str) -> Result<Option<Value>> {
+    best_of(c, project, game, Kind::Mod).await
+}
+
+async fn best_of(c: &reqwest::Client, project: &str, game: &str, kind: Kind) -> Result<Option<Value>> {
     let versions = get_json(
         c,
         &format!("{API}/project/{project}/version"),
-        &[("loaders", r#"["fabric"]"#.into()), ("game_versions", format!(r#"["{game}"]"#))],
+        &[("loaders", format!(r#"["{}"]"#, kind.loader())), ("game_versions", format!(r#"["{game}"]"#))],
     )
     .await?;
     let list = versions.as_array().cloned().unwrap_or_default();
@@ -191,8 +245,9 @@ async fn on_modrinth(c: &reqwest::Client, project: &str, game: &str) -> Result<F
     let info = get_json(c, &format!("{API}/project/{project}"), &[]).await?;
     let title = info["title"].as_str().unwrap_or(project).to_string();
     let project_id = info["id"].as_str().unwrap_or(project).to_string();
-    let Some(ver) = best_version(c, &project_id, game).await? else {
-        return Err(NoVersion(format!("{title} has no version for Minecraft {game} with Fabric.")).into());
+    let Some(kind) = Kind::named(&info["project_type"]) else { bail!("Nox can't add {title}: it isn't a mod, resource pack or shader.") };
+    let Some(ver) = best_of(c, &project_id, game, kind).await? else {
+        return Err(NoVersion(format!("{title} has no version for Minecraft {game}{}.", if kind == Kind::Mod { " with Fabric" } else { "" })).into());
     };
     let files = ver["files"].as_array().cloned().unwrap_or_default();
     let file = files.iter().find(|f| f["primary"] == true).or_else(|| files.first()).context("no file to download")?;
@@ -210,8 +265,10 @@ async fn on_modrinth(c: &reqwest::Client, project: &str, game: &str) -> Result<F
             .flatten()
             .filter(|d| d["dependency_type"] == "required")
             .filter_map(|d| d["project_id"].as_str().map(str::to_string))
+            .chain((kind == Kind::Shader).then(|| IRIS.to_string()))
             .collect(),
         icon: modrinth_icon(&info["icon_url"]),
+        kind,
     })
 }
 
@@ -221,7 +278,8 @@ fn own_id(jar: &Path) -> Option<String> {
 }
 
 /// Returns the project that's in the list for it now: another one if the same mod is already there from the other site.
-async fn install_one(dir: &Path, sites: &Sites, game: &str, project: &str, auto: bool, list: &mut Vec<InstalledMod>, depth: u8) -> Result<String> {
+/// `root` is the profile's folder.
+async fn install_one(root: &Path, sites: &Sites, game: &str, project: &str, auto: bool, list: &mut Vec<InstalledMod>, depth: u8) -> Result<String> {
     if depth > 8 || list.iter().any(|m| m.project_id == project) {
         return Ok(project.to_string());
     }
@@ -229,9 +287,10 @@ async fn install_one(dir: &Path, sites: &Sites, game: &str, project: &str, auto:
     if list.iter().any(|m| m.project_id == found.project_id) {
         return Ok(found.project_id);
     }
-    let filename = safe_filename(&found.filename)?;
-    let path = dir.join(&filename);
-    let twin = |list: &[InstalledMod], same: &dyn Fn(&InstalledMod) -> bool| list.iter().find(|m| !m.disabled && same(m)).map(|m| m.project_id.clone());
+    let kind = found.kind;
+    let filename = safe_name(&found.filename, if kind == Kind::Mod { ".jar" } else { ".zip" })?;
+    let path = root.join(kind.folder()).join(&filename);
+    let twin = |list: &[InstalledMod], same: &dyn Fn(&InstalledMod) -> bool| list.iter().find(|m| !m.disabled && m.kind == kind && same(m)).map(|m| m.project_id.clone());
     let mut there = twin(list, &|m| m.filename == filename);
     if there.is_none() {
         let new = !path.exists();
@@ -243,7 +302,7 @@ async fn install_one(dir: &Path, sites: &Sites, game: &str, project: &str, auto:
         .await
         .with_context(|| format!("couldn't download {}", found.title))?;
         if let Some(id) = own_id(&path) {
-            there = twin(list, &|m| own_id(&dir.join(&m.filename)).as_ref() == Some(&id));
+            there = twin(list, &|m| own_id(&root.join(m.place())).as_ref() == Some(&id));
         }
         if there.is_some() && new {
             let _ = std::fs::remove_file(&path);
@@ -254,9 +313,9 @@ async fn install_one(dir: &Path, sites: &Sites, game: &str, project: &str, auto:
     }
 
     let project_id = found.project_id;
-    list.push(InstalledMod { project_id: project_id.clone(), title: found.title, version: found.version, filename, auto, deps: vec![], disabled: false, icon: found.icon });
+    list.push(InstalledMod { project_id: project_id.clone(), title: found.title, version: found.version, filename, auto, deps: vec![], disabled: false, icon: found.icon, kind });
     for need in found.needs {
-        let got = Box::pin(install_one(dir, sites, game, &need, true, list, depth + 1)).await?;
+        let got = Box::pin(install_one(root, sites, game, &need, true, list, depth + 1)).await?;
         if let Some(m) = list.iter_mut().find(|m| m.project_id == project_id) {
             m.deps.push(got);
         }
@@ -270,7 +329,7 @@ fn drop_unneeded(app: &AppHandle, id: &str, list: &mut Vec<InstalledMod>) -> Res
         let needed: HashSet<String> = list.iter().flat_map(|m| m.deps.iter().cloned()).collect();
         let Some(pos) = list.iter().position(|m| m.auto && !needed.contains(&m.project_id)) else { return Ok(()) };
         let m = list.remove(pos);
-        let _ = std::fs::remove_file(mods_dir(app, id)?.join(m.file_on_disk()));
+        let _ = std::fs::remove_file(profiles::folder(app, id)?.join(m.place()));
     }
 }
 
@@ -281,21 +340,33 @@ fn err(e: anyhow::Error) -> String {
 // ---- commands ---------------------------------------------------------------
 
 #[tauri::command]
-pub async fn mods_search(app: AppHandle, profile_id: String, query: String, site: String) -> Result<Vec<ModHit>, String> {
+pub async fn mods_search(app: AppHandle, profile_id: String, query: String, site: String, kind: Kind, from: u64) -> Result<Hits, String> {
     let p = fabric_profile(&app, &profile_id).map_err(err)?;
-    if site == "curseforge" {
-        let sites = Sites::open().map_err(err)?;
-        let q = query.trim().chars().take(100).collect::<String>();
-        return sites.curse().map_err(err)?.search(&p.version, &q).await.map_err(err);
-    }
-    let c = client().map_err(err)?;
-    let facets = format!(r#"[["project_type:mod"],["categories:fabric"],["versions:{}"]]"#, p.version);
     let q = query.trim().chars().take(100).collect::<String>();
-    let index = if q.is_empty() { "downloads" } else { "relevance" };
-    let res = get_json(&c, &format!("{API}/search"), &[("query", q), ("facets", facets), ("index", index.into()), ("limit", "25".into())])
-        .await
-        .map_err(|e| format!("Couldn't reach Modrinth: {e:#}"))?;
-    Ok(res["hits"]
+    // What the Performance switch already adds isn't offered again.
+    let theirs = async { if kind == Kind::Mod && p.performance { perf::added(&app, &p.version).await } else { vec![] } };
+    let found = async {
+        if site == "curseforge" {
+            return Sites::open()?.curse()?.search(&p.version, &q, from).await;
+        }
+        on_modrinth_list(&client()?, &p.version, &q, kind, from).await.context("Couldn't reach Modrinth")
+    };
+    let (theirs, found) = futures_util::future::join(theirs, found).await;
+    let mut found = found.map_err(err)?;
+    found.hits.retain(|h| !theirs.iter().any(|t| t.is(&h.project_id, &h.title)));
+    Ok(found)
+}
+
+async fn on_modrinth_list(c: &reqwest::Client, game: &str, query: &str, kind: Kind, from: u64) -> Result<Hits> {
+    let kinds = match kind {
+        Kind::Mod => "mod",
+        Kind::Resourcepack => "resourcepack",
+        Kind::Shader => "shader",
+    };
+    let facets = format!(r#"[["project_type:{kinds}"],["categories:{}"],["versions:{game}"]]"#, kind.loader());
+    let index = if query.is_empty() { "downloads" } else { "relevance" };
+    let res = get_json(c, &format!("{API}/search"), &[("query", query.into()), ("facets", facets), ("index", index.into()), ("limit", "50".into()), ("offset", from.to_string())]).await?;
+    let hits: Vec<ModHit> = res["hits"]
         .as_array()
         .into_iter()
         .flatten()
@@ -306,7 +377,9 @@ pub async fn mods_search(app: AppHandle, profile_id: String, query: String, site
             icon: modrinth_icon(&h["icon_url"]),
             downloads: h["downloads"].as_u64().unwrap_or(0),
         })
-        .collect())
+        .collect();
+    let next = from + hits.len() as u64;
+    Ok(Hits { next: (!hits.is_empty() && next < res["total_hits"].as_u64().unwrap_or(0)).then_some(next), hits })
 }
 
 #[tauri::command]
@@ -320,23 +393,23 @@ pub async fn mod_install(app: AppHandle, profile_id: String, project_id: String)
     let _g = LOCK.lock().await;
     let p = fabric_profile(&app, &profile_id).map_err(err)?;
     let sites = Sites::open().map_err(err)?;
-    let dir = mods_dir(&app, &p.id).map_err(err)?;
+    let root = profiles::folder(&app, &p.id).map_err(err)?;
     let mut list = read_list(&app, &p.id).map_err(err)?;
     // A switched-off mod gets another try: forget it and install it fresh.
     if let Some(pos) = list.iter().position(|m| m.project_id == project_id && m.disabled) {
         let m = list.remove(pos);
-        let _ = std::fs::remove_file(mods_dir(&app, &p.id).map_err(err)?.join(m.file_on_disk()));
+        let _ = std::fs::remove_file(root.join(m.place()));
     }
     // Picking a mod that was only added automatically makes it the player's own.
     if let Some(m) = list.iter_mut().find(|m| m.project_id == project_id) {
         m.auto = false;
     } else {
         let before = list.len();
-        let result = install_one(&dir, &sites, &p.version, &project_id, false, &mut list, 0).await;
+        let result = install_one(&root, &sites, &p.version, &project_id, false, &mut list, 0).await;
         if let Err(e) = result {
             // Undo the partly installed files so nothing half-finished is left.
             for m in list.drain(before..) {
-                let _ = std::fs::remove_file(dir.join(&m.filename));
+                let _ = std::fs::remove_file(root.join(m.place()));
             }
             return Err(err(e));
         }
@@ -351,7 +424,7 @@ pub async fn mod_remove(app: AppHandle, profile_id: String, project_id: String) 
     let mut list = read_list(&app, &profile_id).map_err(err)?;
     if let Some(pos) = list.iter().position(|m| m.project_id == project_id) {
         let m = list.remove(pos);
-        let _ = std::fs::remove_file(mods_dir(&app, &profile_id).map_err(err)?.join(m.file_on_disk()));
+        let _ = std::fs::remove_file(profiles::folder(&app, &profile_id).map_err(err)?.join(m.place()));
     }
     drop_unneeded(&app, &profile_id, &mut list).map_err(err)?;
     write_list(&app, &profile_id, &list).map_err(err)?;
@@ -368,55 +441,65 @@ pub struct ModsUpdate {
 /// After a profile's Minecraft version changes: gets each of the player's mods
 /// (and what they need) again for the new version. Mods with no fitting version
 /// are switched off rather than deleted, and get another try on the next update.
+/// Resource packs and shaders can't stop the game from starting, so they just stay.
 #[tauri::command]
 pub async fn mods_update(app: AppHandle, profile_id: String) -> Result<ModsUpdate, String> {
     let _g = LOCK.lock().await;
     let p = fabric_profile(&app, &profile_id).map_err(err)?;
     let sites = Sites::open().map_err(err)?;
-    let dir = mods_dir(&app, &p.id).map_err(err)?;
+    let root = profiles::folder(&app, &p.id).map_err(err)?;
     let old = read_list(&app, &p.id).map_err(err)?;
-    let old_files: HashSet<String> = old.iter().map(InstalledMod::file_on_disk).collect();
+    let done = update_all(&root, &sites, &p.version, &old).await.map_err(|e| format!("Couldn't update the mods: {}", err(e)))?;
+    write_list(&app, &p.id, &done.mods).map_err(err)?;
+    Ok(done)
+}
+
+async fn update_all(root: &Path, sites: &Sites, game: &str, old: &[InstalledMod]) -> Result<ModsUpdate> {
+    let old_files: HashSet<PathBuf> = old.iter().map(InstalledMod::place).collect();
 
     let mut new: Vec<InstalledMod> = vec![];
     let mut off: Vec<InstalledMod> = vec![];
     let mut missing = vec![];
     for m in old.iter().filter(|m| !m.auto) {
         let before = new.len();
-        match install_one(&dir, &sites, &p.version, &m.project_id, false, &mut new, 0).await {
+        match install_one(root, sites, game, &m.project_id, false, &mut new, 0).await {
             Ok(_) => {}
             // It came along with another mod, from the other site: that one is enough.
             Err(e) if e.downcast_ref::<Twice>().is_some() => new.truncate(before),
             Err(e) if e.downcast_ref::<NoVersion>().is_some() => {
                 new.truncate(before);
+                if m.kind != Kind::Mod {
+                    new.push(InstalledMod { auto: false, deps: vec![], ..m.clone() });
+                    continue;
+                }
                 missing.push(m.title.clone());
                 off.push(InstalledMod { auto: false, deps: vec![], disabled: true, ..m.clone() });
             }
             Err(e) => {
                 // A site unreachable or similar: leave everything as it was.
                 for n in &new {
-                    if !old_files.contains(&n.filename) {
-                        let _ = std::fs::remove_file(dir.join(&n.filename));
+                    if !old_files.contains(&n.place()) {
+                        let _ = std::fs::remove_file(root.join(n.place()));
                     }
                 }
-                return Err(format!("Couldn't update the mods: {}", err(e)));
+                return Err(e);
             }
         }
     }
 
     // Switch off the mods that don't fit, then delete old files nothing uses now.
-    let mut used: HashSet<String> = new.iter().map(|m| m.filename.clone()).collect();
+    let mut used: HashSet<PathBuf> = new.iter().map(InstalledMod::place).collect();
     for m in &off {
-        let from = dir.join(old.iter().find(|o| o.project_id == m.project_id).map(InstalledMod::file_on_disk).unwrap_or_default());
-        if !used.contains(&m.filename) {
-            let _ = std::fs::rename(&from, dir.join(m.file_on_disk()));
+        let from = old.iter().find(|o| o.project_id == m.project_id).map(InstalledMod::place).unwrap_or_default();
+        if !used.contains(&from) {
+            let _ = std::fs::rename(root.join(&from), root.join(m.place()));
         }
-        used.insert(m.file_on_disk());
+        used.insert(m.place());
     }
     for f in old_files.difference(&used) {
-        let _ = std::fs::remove_file(dir.join(f));
+        let _ = std::fs::remove_file(root.join(f));
     }
     new.extend(off);
-    write_list(&app, &p.id, &new).map_err(err)?;
     Ok(ModsUpdate { mods: new, missing })
 }
 
@@ -479,7 +562,8 @@ mod tests {
         match path {
             p if p.starts_with("/mods/search") => {
                 assert!(p.contains("gameVersion=1.21.11") && p.contains("modLoaderType=4") && p.contains("searchFilter=a+%26+b"), "{p}");
-                data(json!([about_mod(1, "Big"), about_mod(4, "Closed"), about_mod(2, "Library")]))
+                let all = json!([about_mod(1, "Big"), about_mod(4, "Closed"), about_mod(2, "Library")]);
+                (200, json!({ "data": if p.contains("index=3") { json!([]) } else { all }, "pagination": { "totalCount": if p.contains("index=0") { 90 } else { 3 } } }).to_string().into_bytes())
             }
             "/file/big" => (200, jar("big")),
             "/file/library" => (200, jar("library")),
@@ -502,11 +586,14 @@ mod tests {
     impl Folder {
         fn new(name: &str) -> Folder {
             let p = std::env::temp_dir().join(format!("nox-test-{}-{name}", std::process::id()));
-            std::fs::create_dir_all(&p).unwrap();
+            std::fs::create_dir_all(p.join("mods")).unwrap();
             Folder(p)
         }
         fn files(&self) -> Vec<String> {
-            let mut f: Vec<String> = std::fs::read_dir(&self.0).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            self.inside("mods")
+        }
+        fn inside(&self, folder: &str) -> Vec<String> {
+            let mut f: Vec<String> = std::fs::read_dir(self.0.join(folder)).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
             f.sort();
             f
         }
@@ -528,7 +615,11 @@ mod tests {
     #[test]
     fn curseforge_is_searched() {
         let s = sites(&pretend(site));
-        let hits = tauri::async_runtime::block_on(s.curse().unwrap().search("1.21.11", "a & b")).unwrap();
+        let hits = tauri::async_runtime::block_on(s.curse().unwrap().search("1.21.11", "a & b", 0)).unwrap();
+        // Counted with the one that's left out.
+        assert_eq!(hits.next, Some(3));
+        assert!(tauri::async_runtime::block_on(s.curse().unwrap().search("1.21.11", "a & b", 3)).unwrap().next.is_none());
+        let hits = hits.hits;
         // The one that may not be downloaded elsewhere is left out.
         assert_eq!(hits.iter().map(|h| h.project_id.as_str()).collect::<Vec<_>>(), ["cf:1", "cf:2"]);
         assert_eq!((hits[0].downloads, hits[0].icon.as_deref(), hits[1].icon.as_deref()), (1234, Some("https://media.forgecdn.net/a.png"), None));
@@ -547,8 +638,8 @@ mod tests {
     #[test]
     fn the_same_mod_from_modrinth_is_enough() {
         let (s, f) = (sites(&pretend(site)), Folder::new("twin"));
-        std::fs::write(f.0.join("lib-from-modrinth.jar"), jar("library")).unwrap();
-        let there = InstalledMod { project_id: "P7dR8mSH".into(), title: "Library".into(), version: "1".into(), filename: "lib-from-modrinth.jar".into(), auto: true, deps: vec![], disabled: false, icon: None };
+        std::fs::write(f.0.join("mods/lib-from-modrinth.jar"), jar("library")).unwrap();
+        let there = InstalledMod { project_id: "P7dR8mSH".into(), title: "Library".into(), version: "1".into(), filename: "lib-from-modrinth.jar".into(), auto: true, deps: vec![], disabled: false, icon: None, kind: Kind::Mod };
         let mut list = vec![there];
         add(&f.0, &s, "cf:1", &mut list).unwrap();
         assert_eq!(f.files(), ["big-2026-02-01.jar", "lib-from-modrinth.jar"]);
@@ -576,7 +667,7 @@ mod tests {
     #[test]
     fn a_wrong_key_is_named() {
         let s = sites(&pretend(|_, _| (403, vec![])));
-        let e = tauri::async_runtime::block_on(s.curse().unwrap().search("1.21.11", "")).err().unwrap();
+        let e = tauri::async_runtime::block_on(s.curse().unwrap().search("1.21.11", "", 0)).err().unwrap();
         assert_eq!(e.to_string(), "CurseForge didn't accept your key.");
     }
 
@@ -589,5 +680,46 @@ mod tests {
         println!("{:?} {:?}", f.files(), list.iter().map(|m| (&m.title, &m.version, m.auto, &m.deps)).collect::<Vec<_>>());
         assert!(list.len() > 1 && list[0].title == "Mod Menu" && !list[0].deps.is_empty());
         assert_eq!(f.files().len(), list.len());
+    }
+
+    /// A shader brings Iris, a pack only itself. After going to a version they weren't made for, they stay.
+    #[test]
+    #[ignore]
+    fn packs_and_shaders_from_modrinth() {
+        let (s, f, mut list) = (sites("http://127.0.0.1:1"), Folder::new("packs"), vec![]);
+        add(&f.0, &s, "complementary-reimagined", &mut list).unwrap();
+        assert!(list[0].kind == Kind::Shader && list[0].deps == [IRIS] && list.iter().any(|m| m.project_id == IRIS && m.auto && m.kind == Kind::Mod));
+        add(&f.0, &s, "better-leaves", &mut list).unwrap();
+        assert!(list.last().unwrap().kind == Kind::Resourcepack);
+        println!("{:?} {:?} {:?}", f.files(), f.inside("shaderpacks"), f.inside("resourcepacks"));
+        assert_eq!((f.inside("shaderpacks").len(), f.inside("resourcepacks").len()), (1, 1));
+        let saved: Vec<InstalledMod> = serde_json::from_str(&serde_json::to_string(&list).unwrap()).unwrap();
+        let done = tauri::async_runtime::block_on(update_all(&f.0, &s, "1.14", &saved)).unwrap();
+        println!("{:?} {:?} missing {:?}", f.files(), done.mods.iter().map(|m| &m.title).collect::<Vec<_>>(), done.missing);
+        assert!(done.missing.is_empty() && f.files().is_empty());
+        assert_eq!((done.mods.len(), f.inside("shaderpacks").len(), f.inside("resourcepacks").len()), (2, 1, 1));
+    }
+
+    #[test]
+    #[ignore]
+    fn all_of_modrinth_can_be_reached() {
+        let c = client().unwrap();
+        let page = |kind, from| tauri::async_runtime::block_on(on_modrinth_list(&c, "1.21.11", "", kind, from)).unwrap();
+        for kind in [Kind::Mod, Kind::Resourcepack, Kind::Shader] {
+            let (a, b) = (page(kind, 0), page(kind, 50));
+            assert_eq!((a.hits.len(), a.next, b.next), (50, Some(50), Some(100)));
+            assert!(a.hits.iter().filter(|h| b.hits.iter().any(|o| o.project_id == h.project_id)).count() < 5);
+            println!("{kind:?}: {} … {}", a.hits[0].title, b.hits[49].title);
+        }
+        let far = page(Kind::Mod, 15000);
+        println!("far: {} ({})", far.hits[0].title, far.hits[0].downloads);
+        assert!(page(Kind::Mod, 900_000).next.is_none());
+    }
+
+    #[test]
+    fn lists_from_before_still_work() {
+        let old = r#"[{"projectId":"a","title":"A","version":"1","filename":"a.jar","auto":false,"deps":[]}]"#;
+        let list: Vec<InstalledMod> = serde_json::from_str(old).unwrap();
+        assert!(list[0].kind == Kind::Mod && list[0].place() == Path::new("mods").join("a.jar"));
     }
 }

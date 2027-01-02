@@ -2,7 +2,7 @@
 //! there's none in Nox: each player adds their own. It stays in Windows Credential Manager and
 //! is only ever sent to CurseForge.
 
-use crate::mods::{Found, ModHit, NoVersion};
+use crate::mods::{Found, Hits, Kind, ModHit, NoVersion};
 use anyhow::{anyhow, bail, Context, Result};
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{StatusCode, Url};
@@ -63,6 +63,10 @@ impl Curse {
     }
 
     async fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+        Ok(self.answer(path, query).await?["data"].take())
+    }
+
+    async fn answer(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
         let mut url = Url::parse(&format!("{}{path}", self.base))?;
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query);
@@ -74,17 +78,20 @@ impl Curse {
             s if !s.is_success() => bail!("CurseForge answered with an error ({s})."),
             _ => {}
         }
-        Ok(r.json::<Value>().await.context("CurseForge sent something unexpected")?["data"].take())
+        r.json().await.context("CurseForge sent something unexpected")
     }
 
-    pub async fn search(&self, game: &str, query: &str) -> Result<Vec<ModHit>> {
-        let (minecraft, mods) = (MINECRAFT.to_string(), MODS.to_string());
+    pub async fn search(&self, game: &str, query: &str, from: u64) -> Result<Hits> {
+        let (minecraft, mods, index) = (MINECRAFT.to_string(), MODS.to_string(), from.to_string());
         // By downloads; with a word, by popularity, which puts the mod itself before its many add-ons.
         let sort = if query.is_empty() { "6" } else { "2" };
         let found = self
-            .get("/mods/search", &[("gameId", &minecraft), ("classId", &mods), ("gameVersion", game), ("modLoaderType", FABRIC), ("searchFilter", query), ("sortField", sort), ("sortOrder", "desc"), ("pageSize", "40")])
+            .answer("/mods/search", &[("gameId", &minecraft), ("classId", &mods), ("gameVersion", game), ("modLoaderType", FABRIC), ("searchFilter", query), ("sortField", sort), ("sortOrder", "desc"), ("pageSize", "50"), ("index", &index)])
             .await?;
-        Ok(found
+        let next = from + found["data"].as_array().map_or(0, Vec::len) as u64;
+        // CurseForge only lists the first 10000.
+        let next = (next > from && next <= 9950 && next < found["pagination"]["totalCount"].as_u64().unwrap_or(0)).then_some(next);
+        let hits = found["data"]
             .as_array()
             .into_iter()
             .flatten()
@@ -99,8 +106,8 @@ impl Curse {
                     downloads: m["downloadCount"].as_f64().unwrap_or(0.0) as u64,
                 })
             })
-            .take(25)
-            .collect())
+            .collect();
+        Ok(Hits { hits, next })
     }
 
     /// The newest file of a mod that fits, preferring full releases.
@@ -141,6 +148,7 @@ impl Curse {
                 .filter_map(|d| Some(format!("{PREFIX}{}", d["modId"].as_u64()?)))
                 .collect(),
             icon: icon(&m),
+            kind: Kind::Mod,
         })
     }
 }
