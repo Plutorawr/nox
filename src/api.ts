@@ -44,6 +44,8 @@ export interface Profiles {
   selected: string;
 }
 
+export type Site = "modrinth" | "curseforge";
+
 export interface ModHit {
   projectId: string;
   title: string;
@@ -224,13 +226,27 @@ export const api = {
     if (inTauri) return invoke("profile_open_folder", { id });
   },
 
-  async searchMods(profileId: string, query: string): Promise<ModHit[]> {
-    if (inTauri) return invoke<ModHit[]>("mods_search", { profileId, query });
+  /** Whether the player has added a CurseForge key. */
+  async curseReady(): Promise<boolean> {
+    return inTauri ? invoke<boolean>("curse_ready") : !!localStorage.getItem("nox.dev.curse");
+  },
+
+  /** Checks and saves the player's CurseForge key; an empty one removes it. Returns whether there is one now. */
+  async setCurseKey(key: string): Promise<boolean> {
+    if (inTauri) return invoke<boolean>("curse_key", { key });
+    await new Promise((r) => setTimeout(r, 400));
+    if (key === "wrong") throw "CurseForge didn't accept your key.";
+    localStorage.setItem("nox.dev.curse", key && "1");
+    return !!key;
+  },
+
+  async searchMods(profileId: string, query: string, site: Site): Promise<ModHit[]> {
+    if (inTauri) return invoke<ModHit[]>("mods_search", { profileId, query, site });
     const { MODS } = await import("./data");
     await new Promise((r) => setTimeout(r, 250));
     const q = query.trim().toLowerCase();
     return MODS.filter((m) => !q || `${m.name} ${m.desc}`.toLowerCase().includes(q)).map((m, i) => ({
-      projectId: m.id, title: m.name, description: m.desc, icon: null, downloads: 9_000_000 - i * 700_000,
+      projectId: site === "curseforge" ? `cf:${m.id}` : m.id, title: m.name, description: m.desc, icon: null, downloads: 9_000_000 - i * 700_000,
     }));
   },
 
@@ -248,7 +264,7 @@ export const api = {
     const add = (id: string, auto: boolean, deps: string[]) => {
       const found = list.find((x) => x.projectId === id);
       if (found) { if (!auto) found.auto = false; return; }
-      const m = MODS.find((x) => x.id === id);
+      const m = MODS.find((x) => x.id === id.replace("cf:", ""));
       list.push({ projectId: id, title: m?.name ?? id, version: "1.0.0", filename: `${id}.jar`, auto, deps });
     };
     const deps = projectId === "iris" ? ["sodium"] : projectId === "modmenu" ? ["fabric-api"] : [];

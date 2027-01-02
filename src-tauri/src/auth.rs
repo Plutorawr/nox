@@ -31,7 +31,7 @@ const XSTS: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 const MC_LOGIN: &str = "https://api.minecraftservices.com/authentication/login_with_xbox";
 const MC_PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
 /// Development builds keep their own sign-ins, so testing never touches the installed Nox's.
-const VAULT_SERVICE: &str = if cfg!(debug_assertions) { "com.nox.launcher.dev" } else { "com.nox.launcher" };
+pub const VAULT_SERVICE: &str = if cfg!(debug_assertions) { "com.nox.launcher.dev" } else { "com.nox.launcher" };
 /// Where Nox 0.1.0 kept its one account.
 const OLD_VAULT: (&str, &str) = ("com.nox.launcher", "microsoft-refresh-token");
 /// How long Nox waits for you to finish on Microsoft's page.

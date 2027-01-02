@@ -1,4 +1,4 @@
-import { api, type Accounts, type AccountView, type InstalledMod, type ModHit, type Profile } from "./api";
+import { api, type Accounts, type AccountView, type InstalledMod, type ModHit, type Profile, type Site } from "./api";
 import { buildFigure, defaultSkin, skinHeight } from "./figure";
 import { turntable } from "./turntable";
 import { dust } from "./ambient";
@@ -53,6 +53,11 @@ let installed: InstalledMod[] = []; // mods of the current profile
 let hits: ModHit[] = [];
 let searching = false;
 let modError = "";
+let site: Site = "modrinth";
+let curseReady = false; // the player has added a CurseForge key
+let askKey = false; // the field for the key is open
+let keyText = "";
+let keyBusy = false;
 const modBusy = new Set<string>();
 let searchSeq = 0;
 let searchTimer: number | undefined;
@@ -117,6 +122,46 @@ function modButton(id: string, title: string, locked = false) {
   return `<button class="madd on" data-remove="${esc(id)}" aria-label="Remove ${esc(title)}" title="Remove"><i class="ok">✓</i><i class="x">✕</i></button>`;
 }
 
+/** CurseForge only answers with a key of one's own. */
+function keyBox() {
+  return `<form class="keybox" id="key-form">
+    <p>CurseForge only works with your own free key. Nox keeps it in Windows Credential Manager.</p>
+    <div class="search"><input id="key-text" type="password" placeholder="Paste your key" aria-label="CurseForge key" autocomplete="off" spellcheck="false" value="${esc(keyText)}" ${keyBusy ? "disabled" : ""} /></div>
+    <div class="keys">
+      <button class="btn primary" type="submit" ${keyBusy ? "disabled" : ""}>${keyBusy ? "Checking…" : "Save"}</button>
+      ${curseReady ? '<button class="btn" type="button" data-key="back">Cancel</button><button class="btn danger" type="button" data-key="remove">Remove key</button>' : '<button class="btn" type="button" data-key="get">Get a key</button>'}
+    </div>
+  </form>`;
+}
+
+async function setKey(key: string) {
+  if (keyBusy) return;
+  keyBusy = true;
+  modError = "";
+  renderMods();
+  try {
+    curseReady = await api.setCurseKey(key);
+    askKey = false;
+    keyText = "";
+  } catch (e) {
+    modError = String(e);
+  }
+  keyBusy = false;
+  hits = [];
+  if (curseReady && !askKey) search(0);
+  else renderMods();
+}
+
+function setSite(to: Site) {
+  site = to;
+  askKey = false;
+  keyText = "";
+  modError = "";
+  hits = [];
+  for (const b of $("mod-sites").querySelectorAll<HTMLElement>("[data-site]")) b.setAttribute("aria-pressed", String(b.dataset.site === to));
+  search(0);
+}
+
 function renderMods() {
   const q = query.trim();
   const neededBy = (id: string) =>
@@ -130,13 +175,20 @@ function renderMods() {
       const needer = m.auto ? neededBy(m.projectId) : "";
       const line = m.disabled
         ? `<span class="warn">Switched off, no version for ${esc(current().version)} yet</span>`
-        : `<span>${m.auto ? `Needed by ${esc(needer || "another mod")}` : `Version ${esc(m.version)}`}</span>`;
+        : `<span>${m.auto ? `Needed by ${esc(needer || "another mod")}` : (m.projectId.startsWith("cf:") ? esc(m.version) : `Version ${esc(m.version)}`)}</span>`;
       parts.push(modTile(m.projectId, m.title, m.icon, line, modButton(m.projectId, m.title, m.auto && !!needer)));
     }
     parts.push(`</div>`);
   }
   const shown = hits.filter((h) => q || !installed.some((m) => m.projectId === h.projectId));
-  parts.push(`<div class="mhd">${q ? "Results" : "Popular on Modrinth"}</div>`);
+  const curse = site === "curseforge", asking = curse && (askKey || !curseReady);
+  const change = curse && curseReady && !asking ? roll("Change key", 'data-key="change"') : "";
+  parts.push(`<div class="mhd"><span>${asking ? "Your CurseForge key" : q ? "Results" : `Popular on ${curse ? "CurseForge" : "Modrinth"}`}</span>${change}</div>`);
+  if (asking) {
+    parts.push(keyBox());
+    $("mod-list").innerHTML = parts.join("");
+    return;
+  }
   if (searching && !shown.length) parts.push(`<div class="empty">Searching…</div>`);
   else if (!shown.length) parts.push(`<div class="empty">${q ? `No Fabric mods for this version match “${esc(q)}”` : "Nothing to show"}</div>`);
   else
@@ -167,11 +219,12 @@ function search(delay = 300) {
   const cur = current();
   if (!cur.id || !modsOpen()) return;
   const seq = ++searchSeq;
-  searching = true;
+  searching = site === "modrinth" || curseReady;
+  if (!searching) return renderMods();
   renderMods();
   searchTimer = window.setTimeout(async () => {
     try {
-      const r = await api.searchMods(cur.id, query);
+      const r = await api.searchMods(cur.id, query, site);
       if (seq !== searchSeq) return;
       hits = r;
       modError = "";
@@ -662,8 +715,28 @@ $("mod-search").addEventListener("input", (e) => {
   query = (e.target as HTMLInputElement).value;
   search();
 });
+$("mod-sites").addEventListener("click", (e) => {
+  const to = (e.target as HTMLElement).closest<HTMLElement>("[data-site]")?.dataset.site as Site | undefined;
+  if (to && to !== site) setSite(to);
+});
+$("mod-list").addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id === "key-text") keyText = t.value;
+});
+$("mod-list").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (keyText.trim()) setKey(keyText.trim());
+});
 $("mod-list").addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
+  const key = t.closest<HTMLElement>("[data-key]")?.dataset.key;
+  if (key === "get") api.openUrl("https://console.curseforge.com/");
+  else if (key === "remove") setKey("");
+  else if (key) {
+    askKey = key === "change";
+    keyText = modError = "";
+    renderMods();
+  }
   const add = t.closest<HTMLElement>("[data-add]");
   const remove = t.closest<HTMLElement>("[data-remove]");
   if (add) modAction(add.dataset.add!, true);

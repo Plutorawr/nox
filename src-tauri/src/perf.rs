@@ -164,7 +164,7 @@ pub async fn prepare(app: &AppHandle, game: &str, fabric: &str, own_mods: &Path)
 }
 
 /// What a mod says about itself.
-fn about(jar: &Path) -> Option<Value> {
+pub fn about(jar: &Path) -> Option<Value> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(jar).ok()?).ok()?;
     let text = std::io::read_to_string(zip.by_name("fabric.mod.json").ok()?).ok()?;
     // Some have line breaks inside their texts, which Fabric accepts.

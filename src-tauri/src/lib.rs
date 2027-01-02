@@ -1,4 +1,5 @@
 mod auth;
+mod curse;
 mod ingame;
 mod launcher;
 mod mods;
@@ -42,6 +43,8 @@ pub fn run() {
             profiles::profile_select,
             profiles::profile_delete,
             profiles::profile_open_folder,
+            curse::curse_ready,
+            curse::curse_key,
             mods::mods_search,
             mods::mods_installed,
             mods::mod_install,

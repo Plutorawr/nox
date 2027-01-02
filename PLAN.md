@@ -17,7 +17,7 @@ A hyper-minimal Minecraft: Java Edition launcher. Dark and sleek, no bloat.
 | Login | Microsoft from the start (on Microsoft's own page in the browser: Nox never sees your password); several accounts, one click to switch |
 | Profiles | Each profile = game version + loader + its **own folder** (separate saves, mods, settings) |
 | Loaders | Fabric only (Vanilla was dropped 2026-12-21; old Vanilla profiles become Fabric) |
-| Mods | Built-in Modrinth search for Fabric profiles; installs required dependencies (e.g. Fabric API) automatically |
+| Mods | Built-in search on Modrinth and CurseForge (with the player's own key) for Fabric profiles; installs required dependencies (e.g. Fabric API) automatically |
 | Java | Downloaded automatically (Mojang's own Java builds) |
 | Performance | Automatic: memory, Java flags and speed mods picked for your PC and version. One on/off switch per profile, no tuning screens |
 | Versions | Release versions that Fabric supports (1.14+); snapshots off. The editor shows one tile per update with Mojang's official picture, loaded from Mojang's server (never stored in Nox) |
@@ -67,7 +67,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
     - **Other pages:** Move HUD (drag the counters over the sharp game), Keys (change or remove Nox's keys, warns when the game uses the same one), Settings (darkness and blur).
     - **How it's drawn:** `Shapes.java` makes corners and icons at the exact pixel size; the icons' shapes are in `mod/icons.mjs` (`node mod/icons.mjs` after changing one). `Glass.java` blurs a quarter-size copy. In one test the open menu ran at about 230 to 340 FPS, 146 with Minecraft's own blur (measured in a separate run); closed it costs nothing measurable (610 FPS with and without counters).
     - **Modules from the user's list (done 2026-12-30, not released yet), all tested in the game:** a PvP tab with Hurtcam (old or new style, 0 to 200%), Damage tint, Saturation (food, as an edge around the hunger icons), Toggle sprint (Left Control, on = always sprinting when the game allows it, off = never), Hitboxes, Shield status (blocking, going up, disabled) and FOV (30 to 170). Hud: Status effects (timers inside the game's own boxes), Armour status, Ping counter, Coordinates, more crosshair options. Camera and world (one tab now): Colour saturation (moved out of Grading), Gamma, and Sky with horizon, stars, sun and moon.
-    - **Fair on servers:** hitboxes and coordinates stay hidden when a server switches them off, hitboxes never show through walls or around invisible players, and sprinting follows the game's own rules.
+    - **Fair on servers:** hitboxes and coordinates stay hidden when a server switches them off, hitboxes never show through walls or around invisible players, and sprinting follows the game's own rules. Two modules are the exception, by the user's own choice (2027-01-02): Freecam and the minimap work everywhere without limits, which many servers forbid.
     - **Good to know:** BadOptimizations keeps the old brightness unless Minecraft's own setting changes, so Gamma asks for a refresh itself (`LightTextureMixin`). Shield colours use spare rows of the game's hit tint picture (`Pvp.java`).
     - **Measured (Ryzen 5 5600, RTX 3060, 1600x900):** nothing on 585 to 595 FPS, hitboxes 574 to 586, all counters 559, Colour saturation 532. FOV 130 with five others: 477, probably because more of the world is in view.
     - **Second round after the user's own test (2026-12-30, tested in the game, not released):**
@@ -86,7 +86,18 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
         - New (in the list, or B) shows a 9x9 grid of the blocks around the player, seen from above with the view direction up. The chosen blocks are highlighted in the world as one body, also while choosing; walls hide them. Older waypoints get the block below them. Slabs are highlighted as a whole block. Two waypoints with 11 blocks cost 0.1 to 0.2 ms per picture, markers included.
         - The middle of the grid can be changed with X, Y and Z (typing, arrow keys or the wheel; Tab goes to the next one). The chosen squares move along. Y is where someone would stand; a solid block at exactly that place is taken itself. Servers that hide coordinates get no numbers.
         - Settings has "Module font": Nox (standard) or Minecraft, for all text modules show on the HUD (`Draw.hud`). The menu keeps its own. Minecraft's letters are drawn in whole screen pixels, so they come in steps. Checked from 854x480 to 2560x1440.
+        - Freecam (`Freecam.java`, key N): the view flies off, through blocks too; the player stands still and can't click. It goes back after a hit (can be changed), on death and when the world changes.
+        - Minimap (`Minimap.java`, `Mesh.java`, key M to show or hide): one pixel for each block, at most 8 chunks per tick. Shows all entities within a distance, also behind walls, and the waypoints, which wait at the edge when they're further away. Under a roof (Nether) it shows the floor at the player's height. No measurable cost in FPS.
+        - Pack skies (`Skies.java`, on from the start): skies in OptiFine's and MCPatcher's format, all blend modes, fading, turning, weather, biomes, heights and days. Checked with two real packs; one with stars has a faint line in its own picture. Pauses with shaders.
+        - Packs (`Mixer.java`, `PackPage.java`, page in the menu): takes single textures from the installed packs, with their models and animations, as if that pack was the only one. They're copied into `resourcepacks/Nox mix`, which goes on top; the packs themselves never change. Without choices that folder is removed again. A pack that's updated needs Apply once more.
+        - Shield status has "Shield opacity" (0 to 100%), for the same shields as the colours, patterned ones included.
     - **Left:** the user picks from the suggestions for performance and other modules.
 
+15. ✅ **CurseForge beside Modrinth** (2027-01-02, `src-tauri/src/curse.rs`). The Mods panel has a switch between the two sites; one profile can mix mods from both.
+    - **Key:** CurseForge only answers, and only gives files, with a personal key that may not be passed on to anyone. So there's none in the code or the installer: each player pastes their own. It's checked, kept in Windows Credential Manager and only ever sent to CurseForge's servers. For a key that works for every player, Nox would need CurseForge's permission first.
+    - **The same mod from both sites** is recognised by the id inside its file, so Fabric API and the like are never there twice.
+    - Mods whose authors only allow downloads on CurseForge's website aren't shown.
+    - **Tested:** against a pretend CurseForge with the documented answers (`cargo test` in `src-tauri`), Modrinth for real. **Not tested:** the real CurseForge with a key.
+
 ## Not planned (on purpose)
-Forge/NeoForge, CurseForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.
+Forge/NeoForge, modpack browser, skin editor, news, several accounts at once, themes. These can be added later only if you want them.
