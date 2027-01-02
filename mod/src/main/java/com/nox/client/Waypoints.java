@@ -37,6 +37,8 @@ public final class Waypoints {
 		String name, world;
 		int x, y, z, rgb;
 		boolean on = true;
+		/** Where the player died. Older ones make room for new ones. */
+		boolean death;
 		/** The blocks that are highlighted. Call changed() after changing them. */
 		final Set<BlockPos> blocks = new LinkedHashSet<>();
 		private Shape shape;
@@ -141,10 +143,14 @@ public final class Waypoints {
 	/** In a world's own folder, so they stay with it. For servers beside Nox's settings, shared by all profiles. */
 	private static Path place(Minecraft mc) {
 		if (mc.getSingleplayerServer() != null) return mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize().resolve("nox-waypoints.json");
+		String name = server(mc);
+		return name == null ? null : Config.FILE.toAbsolutePath().resolveSibling("waypoints").resolve(name + ".json");
+	}
+
+	/** The server's address as a file name, or null if there's none. */
+	static String server(Minecraft mc) {
 		var server = mc.getCurrentServer();
-		if (server == null) return null;
-		String name = server.ip.toLowerCase(Locale.ROOT).trim().replaceAll(":25565$", "").replaceAll("[^a-z0-9.-]", "_");
-		return Config.FILE.toAbsolutePath().resolveSibling("waypoints").resolve(name + ".json");
+		return server == null ? null : server.ip.toLowerCase(Locale.ROOT).trim().replaceAll(":25565$", "").replaceAll("[^a-z0-9.-]", "_");
 	}
 
 	private static void load() {
@@ -160,6 +166,7 @@ public final class Waypoints {
 				p.z = o.get("z").getAsInt();
 				p.rgb = Integer.parseInt(o.get("colour").getAsString().substring(1), 16);
 				p.on = o.get("on").getAsBoolean();
+				p.death = o.has("death");
 				// The first waypoints had no blocks yet: they get the one below.
 				if (!o.has("blocks")) p.blocks.add(new BlockPos(p.x, p.y - 1, p.z));
 				else for (JsonElement b : o.getAsJsonArray("blocks")) {
@@ -191,6 +198,7 @@ public final class Waypoints {
 			o.addProperty("z", p.z);
 			o.addProperty("colour", String.format("#%06x", p.rgb));
 			o.addProperty("on", p.on);
+			if (p.death) o.addProperty("death", true);
 			JsonArray blocks = new JsonArray();
 			for (BlockPos b : p.blocks) blocks.add(b.getX() + " " + b.getY() + " " + b.getZ());
 			o.add("blocks", blocks);
@@ -212,6 +220,24 @@ public final class Waypoints {
 		p.z = at.getZ();
 		p.rgb = COLOURS[points.size() % COLOURS.length];
 		return p;
+	}
+
+	/** The player just died. */
+	public static void died() {
+		Minecraft mc = Minecraft.getInstance();
+		int keep = Math.round(WAY_DEATHS.get());
+		if (!WAYS.on || keep == 0) return;
+		Point p = here(mc);
+		p.name = "Death " + java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+		// Out of the world, the marker waits at its lowest block.
+		p.y = Math.max(p.y, mc.level.getMinY() + 1);
+		p.rgb = 0xFF5C5C;
+		p.death = true;
+		p.blocks.add(new BlockPos(p.x, p.y - 1, p.z));
+		points.add(p);
+		List<Point> deaths = points.stream().filter(o -> o.death).toList();
+		points.removeAll(deaths.subList(0, Math.max(0, deaths.size() - keep)));
+		save();
 	}
 
 	private static boolean named(String name) {
@@ -256,7 +282,7 @@ public final class Waypoints {
 		return s.isEmpty() ? id : s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1);
 	}
 
-	private static String far(double blocks) {
+	static String far(double blocks) {
 		return blocks < 10000 ? Math.round(blocks) + " m" : Math.round(blocks / 1000) + " km";
 	}
 

@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "BannerRendererMixin",
+    "BiomeManagerAccessor",
     "BlockEntityRenderDispatcherMixin",
     "CameraMixin",
     "ClientLevelDataMixin",

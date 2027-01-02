@@ -276,8 +276,9 @@ public final class Menu extends Screen {
 		nav(d, y + d.px(46), "menu-hud", "Move HUD", false, () -> arranging = true);
 		nav(d, y + d.px(92), "menu-keys", "Keys", page == KEYS, () -> open(KEYS));
 		nav(d, y + d.px(138), "ways", "Waypoints", page == WAYS, () -> open(WAYS));
-		nav(d, y + d.px(184), "packs", "Packs", page == PACKS, () -> open(PACKS));
-		nav(d, y + d.px(230), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
+		nav(d, y + d.px(184), "map", "Map", false, () -> Nox.openMap(minecraft));
+		nav(d, y + d.px(230), "packs", "Packs", page == PACKS, () -> open(PACKS));
+		nav(d, y + d.px(276), "sliders", "Settings", page == SETTINGS, () -> open(SETTINGS));
 
 		int face = d.px(34), top = d.height - d.px(16) - face;
 		if (minecraft.player != null) PlayerFaceRenderer.draw(d.g, minecraft.player.getSkin(), d.px(22), top, face, Draw.alpha(0xFFFFFFFF, d.fade));
@@ -709,14 +710,18 @@ public final class Menu extends Screen {
 
 	private void named() {
 		if (naming == null) return;
-		if (!name.text.isBlank()) naming.name = name.text.trim();
+		// A death with its own name is there to stay.
+		if (!name.text.isBlank() && !name.text.trim().equals(naming.name)) {
+			naming.name = name.text.trim();
+			naming.death = false;
+		}
 		naming = null;
 		Waypoints.save();
 	}
 
 	private void keys(Draw d, float dt) {
-		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes, Nox.WAY_NEW, Nox.WAY_LIST, Nox.WAY_SHOW, Nox.MAP_SHOW, Nox.FREECAM };
-		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes", "New waypoint", "Waypoint list", "Show waypoints", "Show minimap", "Freecam" }, icons = { "menu-mods", "zoom", "sprint", "boxes", "plus", "ways", "fov", "map", "free" };
+		KeyMapping[] all = { Nox.MENU, Nox.ZOOM, Nox.SPRINT, minecraft.options.keyDebugShowHitboxes, Nox.WAY_NEW, Nox.WAY_LIST, Nox.WAY_SHOW, Nox.MAP_OPEN, Nox.MAP_SHOW, Nox.FREECAM };
+		String[] names = { "Open Nox", "Zoom", "Toggle sprint", "Hitboxes", "New waypoint", "Waypoint list", "Show waypoints", "Open map", "Show minimap", "Freecam" }, icons = { "menu-mods", "zoom", "sprint", "boxes", "plus", "ways", "fov", "map", "fov", "free" };
 		int left = d.px(SIDE + PAD), w = Math.min(d.px(620), d.width - left - d.px(PAD)), h = d.px(58), y = list(d, dt, all.length);
 		float menu = d.fade;
 		for (int i = 0; i < all.length; i++) {

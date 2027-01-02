@@ -5,6 +5,10 @@ import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.state.SkyRenderState;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
 import org.joml.Vector4f;
 
 import static com.nox.client.Modules.*;
@@ -64,9 +68,19 @@ public final class World {
 		return WEATHER_KIND.is("Thunder") ? 1 : 0;
 	}
 
-	/** Never thinner than normal: that would show more than other players see. */
-	public static void fog(FogData f, float distance) {
-		if (FOG.on && !shaders) {
+	/** Whether the player doesn't want to see this fog. Then it's as if the camera were in air. */
+	public static boolean without(FogType in) {
+		return FOG.on && !shaders && (in == FogType.WATER && FOG_WATER.is("Hide") || in == FogType.LAVA && FOG_LAVA.is("Hide") || in == FogType.POWDER_SNOW && FOG_SNOW.is("Hide"));
+	}
+
+	/** Blindness and darkness always stay. */
+	public static void fog(FogData f, float distance, Entity viewer) {
+		if (!FOG.on || shaders) return;
+		if (FOG_FAR.is("Off") && !(viewer instanceof LivingEntity e && (e.hasEffect(MobEffects.BLINDNESS) || e.hasEffect(MobEffects.DARKNESS)))) {
+			f.environmentalStart = f.renderDistanceStart = 1e6f;
+			f.environmentalEnd = f.renderDistanceEnd = 2e6f;
+		}
+		if (FOG_FAR.is("Custom")) {
 			float t = FOG_THICK.get() / 100, end = distance * (float) Math.pow(Math.min(1, 14 / distance), t);
 			f.environmentalStart = Math.min(f.environmentalStart, end * 0.5f * (1 - t));
 			f.environmentalEnd = Math.min(f.environmentalEnd, end);
@@ -76,11 +90,12 @@ public final class World {
 	}
 
 	public static Vector4f fogColour(Vector4f normal) {
-		if (shaders || !FOG.on && !SKY.on) return normal;
+		boolean fog = FOG.on && FOG_FAR.is("Custom");
+		if (shaders || !fog && !SKY.on) return normal;
 		// The chosen colour gets darker at night, as real fog does.
 		float light = Math.min(1, Math.max(normal.x, Math.max(normal.y, normal.z)) / 0.85f);
-		float amount = FOG.on ? 0.85f : 0.6f;
-		var c = FOG.on ? FOG_COLOUR : SKY_HORIZON;
+		float amount = fog ? 0.85f : 0.6f;
+		var c = fog ? FOG_COLOUR : SKY_HORIZON;
 		return new Vector4f(
 			normal.x + (c.r() * light - normal.x) * amount,
 			normal.y + (c.g() * light - normal.y) * amount,

@@ -48,6 +48,7 @@ public final class Hud {
 		// Minecraft's own F3 texts are in the same corner.
 		if (!moving && CORNER.contains(m) && Minecraft.getInstance().getDebugOverlay().showDebugScreen()) return false;
 		if (m == SPRINT) return SPRINT_STATUS.is("Show");
+		if (m == MAP) return MAP_CORNER.is("Show");
 		if (m == ARMOUR) return !worn(moving).isEmpty();
 		if (m == KEYSTROKES) return KEYS_MOVE.is("Show") || KEYS_MOUSE.is("Show") || KEYS_SPACE.is("Show") || KEYS_SNEAK.is("Show");
 		// Servers can hide coordinates. That counts here too.

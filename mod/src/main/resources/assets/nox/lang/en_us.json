@@ -7,5 +7,6 @@
   "key.nox.waypoints": "Waypoint list",
   "key.nox.waypoints_show": "Show waypoints",
   "key.nox.freecam": "Freecam",
-  "key.nox.minimap": "Show minimap"
+  "key.nox.minimap": "Show minimap",
+  "key.nox.map": "Open map"
 }

@@ -1,9 +1,12 @@
 package com.nox.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.nox.client.Freecam;
 import com.nox.client.View;
+import com.nox.client.World;
 import net.minecraft.client.Camera;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,6 +30,11 @@ abstract class CameraMixin {
 		detached = true;
 		setRotation(Freecam.yaw(), Freecam.pitch());
 		setPosition(Freecam.position());
+	}
+
+	@ModifyReturnValue(method = "getFluidInCamera", at = @At("RETURN"))
+	private FogType nox$clear(FogType in) {
+		return World.without(in) ? FogType.NONE : in;
 	}
 
 	@ModifyExpressionValue(method = "getNearPlane", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;", ordinal = 0),

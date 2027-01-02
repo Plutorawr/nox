@@ -45,6 +45,8 @@ const icons = {
   "menu-keys": "<rect x='2.500' y='6' width='19' height='12' rx='2'/><path d='M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8'/>",
   "sliders": "<path d='M4 7h9M17 7h3M4 17h3M11 17h9'/><circle cx='15' cy='7' r='2'/><circle cx='9' cy='17' r='2'/>",
   "plus": "<path d='M12 5v14M5 12h14'/>",
+  "minus": "<path d='M5 12h14'/>",
+  "locate": "<circle cx='12' cy='12' r='6.500'/><circle cx='12' cy='12' r='1.800'/><path d='M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3'/>",
   "hidden": "<path d='M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z'/><circle cx='12' cy='12' r='3'/><path d='M4 20 20 4'/>",
   "search": "<circle cx='11' cy='11' r='7'/><path d='M16.5 16.5l4 4'/>",
   "sort": "<path d='M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3'/>",

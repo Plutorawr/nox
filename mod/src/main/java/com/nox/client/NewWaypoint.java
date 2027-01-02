@@ -10,11 +10,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.MapColor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** The box for a new waypoint: a name, where its middle is, a colour and the blocks that belong to it. */
 final class NewWaypoint extends Screen {
@@ -32,8 +34,8 @@ final class NewWaypoint extends Screen {
 	/** False while the key that opened this is still held down: it would be typed. */
 	private boolean armed = !Nox.WAY_NEW.isDown();
 
-	/** Opened from the list, so it goes back there. */
-	private final boolean fromList;
+	/** What it goes back to. */
+	private final Supplier<Screen> back;
 	private final List<Cell> cells = new ArrayList<>();
 	/** X, Y and Z of the middle. Empty on servers that hide coordinates. */
 	private final List<Field> numbers = new ArrayList<>();
@@ -44,16 +46,34 @@ final class NewWaypoint extends Screen {
 	/** While the mouse is held: whether blocks are being added or taken away. */
 	private Boolean adding;
 
+	/** Where the player is. */
 	NewWaypoint(boolean fromList) {
-		super(Component.literal("New waypoint"));
-		this.fromList = fromList;
-		var mc = Minecraft.getInstance();
-		ahead = mc.player.getDirection();
 		// On an edge, that's the block that carries the player.
-		point.x = mc.player.getOnPos().getX();
-		point.z = mc.player.getOnPos().getZ();
+		this(Minecraft.getInstance().player.getOnPos().getX(), Minecraft.getInstance().player.getBlockY(), Minecraft.getInstance().player.getOnPos().getZ(), Minecraft.getInstance().player.getDirection(), () -> fromList ? new Menu(Menu.WAYS) : null);
+	}
+
+	/** A place on the map. */
+	NewWaypoint(int x, int z) {
+		this(x, ground(x, z), z, Direction.NORTH, WorldMap::new);
+	}
+
+	private NewWaypoint(int x, int y, int z, Direction ahead, Supplier<Screen> back) {
+		super(Component.literal("New waypoint"));
+		this.back = back;
+		this.ahead = ahead;
+		var mc = Minecraft.getInstance();
+		point.x = x;
+		point.y = y;
+		point.z = z;
 		if (!mc.showOnlyReducedInfo()) for (int v : new int[] { point.x, point.y, point.z }) numbers.add(new Field(String.valueOf(v), true));
 		grid(mc.level);
+	}
+
+	/** On top of the ground. Where that isn't loaded, or under a roof as in the Nether, it's the player's height. */
+	private static int ground(int x, int z) {
+		var mc = Minecraft.getInstance();
+		if (mc.level.dimensionType().hasCeiling() || !mc.level.hasChunk(x >> 4, z >> 4)) return mc.player.getBlockY();
+		return mc.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
 	}
 
 	/** Looks up the blocks around the middle. The chosen squares stay chosen; at first that's the one in the middle. */
@@ -232,7 +252,7 @@ final class NewWaypoint extends Screen {
 
 	@Override
 	public void onClose() {
-		minecraft.setScreen(fromList ? new Menu(Menu.WAYS) : null);
+		minecraft.setScreen(back.get());
 	}
 
 	@Override

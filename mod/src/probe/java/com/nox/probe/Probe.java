@@ -260,6 +260,10 @@ public class Probe implements ClientModInitializer {
 			var c = mc.gameRenderer.getMainCamera();
 			log(s.get("where").getAsString() + " player=" + mc.player.position() + " yaw=" + mc.player.getYRot() + " camera=" + c.position() + " yaw=" + c.yRot() + " pitch=" + c.xRot() + " swinging=" + mc.player.swinging + " hurt=" + mc.player.hurtTime);
 		}
+		if (s.has("respawn")) mc.player.respawn();
+		// The saved waypoints and map pictures.
+		if (s.has("ways")) log("waypoints " + String.join(" ", Files.readAllLines(Path.of("saves/probe/nox-waypoints.json")).stream().map(String::trim).filter(l -> l.matches(".*(name|death|\"[xyz]\").*")).toList()));
+		if (s.has("files")) try (var all = Files.walk(Path.of("saves/probe/nox-map"))) { for (Path p : all.filter(Files::isRegularFile).toList()) log("map file " + p + " " + Files.size(p)); }
 		if (s.has("quit")) mc.stop();
 		wait = s.has("wait") ? s.get("wait").getAsInt() : 0;
 	}

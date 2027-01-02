@@ -110,7 +110,9 @@ public final class Modules {
 	public static final Range WAY_ALPHA = percent("alpha", "Strength", 20, 100, 100);
 	public static final Range WAY_LINE = percent("line", "Block edges", 0, 100, 100);
 	public static final Range WAY_FILL = percent("fill", "Block fill", 0, 100, 25);
-	public static final Module WAYS = new Module("ways", "Waypoints", WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA, WAY_LINE, WAY_FILL).on(new Back(null, 0)).standard();
+	public static final Range WAY_DEATHS = new Range("deaths", "Deaths kept", 0, 10, 1, 3, v -> v == 0 ? "None" : String.valueOf(Math.round(v)));
+	public static final Module WAYS = new Module("ways", "Waypoints", WAY_DEATHS, WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA, WAY_LINE, WAY_FILL).on(new Back(null, 0)).standard();
+	public static final Choice MAP_CORNER = shown("corner", "Minimap", "Show");
 	public static final Range MAP_SIZE = range("size", "Size", 90, 300, 10, 150, "%.0f");
 	public static final Range MAP_RANGE = range("range", "Zoom", 16, 128, 8, 48, "%.0f blocks");
 	public static final Choice MAP_SHAPE = new Choice("shape", "Shape", "Round", "Round", "Square");
@@ -120,10 +122,10 @@ public final class Modules {
 	public static final Choice MAP_FACES = new Choice("faces", "Players as", "Heads", "Heads", "Dots");
 	public static final Choice MAP_WAYS = shown("ways", "Waypoints", "Show");
 	public static final Range MAP_ALPHA = percent("alpha", "Strength", 20, 100, 100);
-	public static final Module MAP = new Module("map", "Minimap", MAP_SIZE, MAP_RANGE, MAP_SHAPE, MAP_TURN, MAP_WHO, MAP_NEAR, MAP_FACES, MAP_WAYS, MAP_ALPHA);
+	public static final Module MAP = new Module("map", "Map", MAP_CORNER, MAP_SIZE, MAP_RANGE, MAP_SHAPE, MAP_TURN, MAP_WHO, MAP_NEAR, MAP_FACES, MAP_WAYS, MAP_ALPHA);
 
 	// ---- Camera and world ----
-	public static final Range FREE_SPEED = range("speed", "Speed", 2, 60, 1, 12, "%.0f blocks/s");
+	public static final Range FREE_SPEED = range("speed", "Speed", 2, 120, 1, 30, "%.0f blocks/s");
 	public static final Choice FREE_WAY = new Choice("way", "Forward", "Level", "Level", "Where you look");
 	public static final Choice FREE_HIT = new Choice("hit", "When you get hit", "Go back", "Go back", "Stay");
 	public static final Module FREECAM = new Module("free", "Freecam", FREE_SPEED, FREE_WAY, FREE_HIT);
@@ -137,9 +139,13 @@ public final class Modules {
 	public static final Module TIME = new Module("time", "Time of day", TIME_HOUR);
 	public static final Choice WEATHER_KIND = new Choice("kind", "Weather", "Rain", "Clear", "Rain", "Thunder");
 	public static final Module WEATHER = new Module("weather", "Weather", WEATHER_KIND);
+	public static final Choice FOG_FAR = new Choice("far", "Distance fog", "Normal", "Custom", "Normal", "Off");
+	public static final Choice FOG_WATER = shown("water", "Water fog", "Hide");
+	public static final Choice FOG_LAVA = shown("lava", "Lava fog", "Hide");
+	public static final Choice FOG_SNOW = shown("snow", "Powder snow fog", "Hide");
 	public static final Range FOG_THICK = percent("thick", "Thickness", 0, 100, 45);
 	public static final Colour FOG_COLOUR = new Colour("colour", "Colour", 0xDFE6F2, 0xF2B48C, 0xE8A9D8, 0x9FB4FF, 0x7D8A99);
-	public static final Module FOG = new Module("fog", "Fog", FOG_THICK, FOG_COLOUR);
+	public static final Module FOG = new Module("fog", "Fog", FOG_WATER, FOG_LAVA, FOG_SNOW, FOG_FAR, FOG_THICK, FOG_COLOUR);
 	public static final Colour SKY_COLOUR = new Colour("colour", "Colour", 0x7FA3DC, 0x8B7BFF, 0xFF9EC7, 0xFFB06B, 0x2B3A8C);
 	public static final Colour SKY_HORIZON = new Colour("horizon", "Horizon", 0xC9D8EE, 0xFFB0D9, 0x8B7BFF, 0xFFB06B, 0x2B3A8C);
 	public static final Choice SKY_STARS = new Choice("stars", "Stars", "Normal", "Normal", "Always", "Never");
@@ -196,6 +202,9 @@ public final class Modules {
 		BLUR_STRENGTH.when(() -> BLUR_MODE.is("Manual"));
 		SPRINT_TEXT.when(() -> SPRINT_STATUS.is("Show"));
 		SHIELD_UP.when(() -> !SHIELD_SHOW.is("Disabled"));
+		FOG_THICK.when(() -> FOG_FAR.is("Custom"));
+		FOG_COLOUR.when(() -> FOG_FAR.is("Custom"));
+		for (Setting s : new Setting[] { MAP_SIZE, MAP_RANGE, MAP_SHAPE, MAP_TURN, MAP_WAYS, MAP_ALPHA }) s.when(() -> MAP_CORNER.is("Show"));
 		MAP_NEAR.when(() -> !MAP_WHO.is("None"));
 		MAP_FACES.when(() -> !MAP_WHO.is("None"));
 		CROSS_SIZE.when(() -> !CROSS_LINES.is("None"));
