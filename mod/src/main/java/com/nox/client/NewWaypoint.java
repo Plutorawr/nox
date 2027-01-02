@@ -16,7 +16,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The box for a new waypoint: a name, a colour and the blocks around you that belong to it. */
+/** The box for a new waypoint: a name, where its middle is, a colour and the blocks that belong to it. */
 final class NewWaypoint extends Screen {
 	private record Spot(int x, int y, int w, int h, Runnable click) {}
 
@@ -35,6 +35,11 @@ final class NewWaypoint extends Screen {
 	/** Opened from the list, so it goes back there. */
 	private final boolean fromList;
 	private final List<Cell> cells = new ArrayList<>();
+	/** X, Y and Z of the middle. Empty on servers that hide coordinates. */
+	private final List<Field> numbers = new ArrayList<>();
+	private Field active = name;
+	/** What's at the top of the grid: where the player looks. */
+	private final Direction ahead;
 	private int gridX, gridY, step;
 	/** While the mouse is held: whether blocks are being added or taken away. */
 	private Boolean adding;
@@ -43,16 +48,68 @@ final class NewWaypoint extends Screen {
 		super(Component.literal("New waypoint"));
 		this.fromList = fromList;
 		var mc = Minecraft.getInstance();
-		BlockPos below = mc.player.getOnPos();
-		// What's ahead of the player is at the top.
-		Direction ahead = mc.player.getDirection(), right = ahead.getClockWise();
-		for (int row = 0; row < SIDE; row++) for (int column = 0; column < SIDE; column++) {
-			BlockPos at = surface(mc.level, below.relative(ahead, REACH - row).relative(right, column - REACH));
-			var light = at.getY() > below.getY() ? MapColor.Brightness.HIGH : at.getY() < below.getY() ? MapColor.Brightness.LOW : MapColor.Brightness.NORMAL;
-			int colour = mc.level.getBlockState(at).getMapColor(mc.level, at).calculateARGBColor(light);
-			cells.add(new Cell(at, colour));
+		ahead = mc.player.getDirection();
+		// On an edge, that's the block that carries the player.
+		point.x = mc.player.getOnPos().getX();
+		point.z = mc.player.getOnPos().getZ();
+		if (!mc.showOnlyReducedInfo()) for (int v : new int[] { point.x, point.y, point.z }) numbers.add(new Field(String.valueOf(v), true));
+		grid(mc.level);
+	}
+
+	/** Looks up the blocks around the middle. The chosen squares stay chosen; at first that's the one in the middle. */
+	private void grid(Level level) {
+		boolean[] chosen = new boolean[SIDE * SIDE];
+		if (cells.isEmpty()) chosen[chosen.length / 2] = true;
+		for (int i = 0; i < cells.size(); i++) chosen[i] = point.blocks.contains(cells.get(i).at);
+		cells.clear();
+		point.blocks.clear();
+		BlockPos middle = middle(level, new BlockPos(point.x, point.y, point.z));
+		for (int i = 0; i < chosen.length; i++) {
+			int across = i % SIDE - REACH, up = REACH - i / SIDE;
+			BlockPos at = across == 0 && up == 0 ? middle : surface(level, middle.relative(ahead, up).relative(ahead.getClockWise(), across));
+			var light = at.getY() > middle.getY() ? MapColor.Brightness.HIGH : at.getY() < middle.getY() ? MapColor.Brightness.LOW : MapColor.Brightness.NORMAL;
+			cells.add(new Cell(at, level.getBlockState(at).getMapColor(level, at).calculateARGBColor(light)));
+			if (chosen[i]) point.blocks.add(at);
 		}
-		point.blocks.add(cells.get(cells.size() / 2).at);
+		point.changed();
+	}
+
+	/** The block at these coordinates, or what someone there would stand on. */
+	private static BlockPos middle(Level level, BlockPos at) {
+		for (int i = 0; i <= REACH + 1; i++) if (solid(level, at.below(i))) return at.below(i);
+		return at.below();
+	}
+
+	/** Takes over the numbers as far as they make sense. */
+	private void moved() {
+		int[] to = { point.x, point.y, point.z };
+		for (int i = 0; i < 3; i++) {
+			try {
+				int far = i == 1 ? 2000 : 30_000_000;
+				to[i] = Math.clamp(Integer.parseInt(numbers.get(i).text), -far, far);
+			} catch (NumberFormatException e) {
+				// Empty or only a minus so far.
+			}
+		}
+		if (to[0] == point.x && to[1] == point.y && to[2] == point.z) return;
+		point.x = to[0];
+		point.y = to[1];
+		point.z = to[2];
+		grid(minecraft.level);
+	}
+
+	private void nudge(Field f, int by) {
+		moved();
+		int i = numbers.indexOf(f);
+		f.text = String.valueOf((i == 0 ? point.x : i == 1 ? point.y : point.z) + by);
+		moved();
+	}
+
+	private void use(Field f) {
+		// What was left unfinished shows its real value again.
+		for (int i = 0; i < numbers.size(); i++) numbers.get(i).text = String.valueOf(i == 0 ? point.x : i == 1 ? point.y : point.z);
+		active = f;
+		f.select();
 	}
 
 	/** The top block of a column, close to the height the player stands at. Of a high wall it's the block beside the player's feet. */
@@ -108,14 +165,33 @@ final class NewWaypoint extends Screen {
 	public void render(GuiGraphics g, int mx, int my, float delta) {
 		Draw d = new Draw(g);
 		var fresh = new ArrayList<Spot>();
-		int w = d.px(286), h = d.px(468), x = Math.max(0, d.width - w - d.px(26)), y = Math.max(0, (d.height - h) / 2), pad = d.px(16), left = x + pad, inner = w - pad * 2, r = d.px(6);
+		int w = d.px(286), gap = Math.max(1, d.px(2)), coords = numbers.isEmpty() ? 0 : d.px(48);
+		// In a low window the squares are smaller.
+		int inside = w - d.px(32), cell = Math.max(d.px(10), Math.min((inside - gap * (SIDE - 1)) / SIDE, (d.height - d.px(210) - coords) / SIDE - gap));
+		step = cell + gap;
+		int h = d.px(210) + coords + step * SIDE - gap, x = Math.max(0, d.width - w - d.px(26)), y = Math.max(0, (d.height - h) / 2), pad = d.px(16), left = x + pad, inner = w - pad * 2, r = d.px(6);
 		d.round(x, y, w, h, d.px(8), Draw.alpha(Draw.BLACK, 0.7f));
 		d.text("New waypoint", left, y + d.px(36), Draw.TEXT, Draw.Type.MID);
 
 		int row = y + d.px(54), high = d.px(36);
 		d.round(left, row, inner, high, r, 0x1AFFFFFF);
-		d.outline(left, row, inner, high, r, d.px(2), Draw.ACCENT);
-		name.draw(d, left + d.px(12), row + d.px(23));
+		if (active == name) d.outline(left, row, inner, high, r, d.px(2), Draw.ACCENT);
+		name.draw(d, left + d.px(12), row + d.px(23), Draw.Type.TEXT, active == name);
+		fresh.add(new Spot(left, row, inner, high, () -> use(name)));
+
+		if (coords > 0) row += coords;
+		for (int i = 0; i < numbers.size(); i++) {
+			Field f = numbers.get(i);
+			int between = d.px(8), nw = (inner - between * 2) / 3, nx = left + i * (nw + between), in = d.px(24);
+			d.round(nx, row, nw, high, r, 0x1AFFFFFF);
+			if (active == f) d.outline(nx, row, nw, high, r, d.px(2), Draw.ACCENT);
+			// Very long numbers take the letter's place.
+			var type = d.textWidth(f.text, Draw.Type.TEXT) > nw - in - d.px(6) ? Draw.Type.SMALL : Draw.Type.TEXT;
+			if (d.textWidth(f.text, type) > nw - in - d.px(4)) in = d.px(8);
+			else d.text("XYZ".substring(i, i + 1), nx + d.px(9), row + d.px(23), Draw.SOFT, Draw.Type.TEXT);
+			f.draw(d, nx + in, row + d.px(23), type, active == f);
+			fresh.add(new Spot(nx, row, nw, high, () -> use(f)));
+		}
 
 		row += high + d.px(12);
 		int size = d.px(28), n = Waypoints.COLOURS.length, ring = d.px(3);
@@ -127,8 +203,6 @@ final class NewWaypoint extends Screen {
 		}
 
 		row += size + d.px(14);
-		int gap = Math.max(1, d.px(2)), cell = (inner - gap * (SIDE - 1)) / SIDE;
-		step = cell + gap;
 		gridX = left + (inner - step * SIDE + gap) / 2;
 		gridY = row;
 		Cell over = under(mouseX(), mouseY());
@@ -179,6 +253,18 @@ final class NewWaypoint extends Screen {
 		return true;
 	}
 
+	/** The wheel moves the middle one block at a time. */
+	@Override
+	public boolean mouseScrolled(double x, double y, double dx, double dy) {
+		double mx = mouseX(), my = mouseY();
+		// The first spot is the name, then the numbers.
+		for (int i = 0; i < numbers.size() && i + 1 < spots.size(); i++) {
+			Spot s = spots.get(i + 1);
+			if (dy != 0 && mx >= s.x && my >= s.y && mx < s.x + s.w && my < s.y + s.h) nudge(numbers.get(i), dy > 0 ? 1 : -1);
+		}
+		return true;
+	}
+
 	@Override
 	public void mouseMoved(double x, double y) {
 		if (adding != null) paint(under(mouseX(), mouseY()));
@@ -196,7 +282,20 @@ final class NewWaypoint extends Screen {
 			save();
 			return true;
 		}
-		return name.key(e) || super.keyPressed(e);
+		int i = numbers.indexOf(active);
+		if (e.key() == GLFW.GLFW_KEY_TAB && !numbers.isEmpty()) {
+			boolean back = (e.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+			int next = Math.floorMod(i + 1 + (back ? -1 : 1), 4);
+			use(next == 0 ? name : numbers.get(next - 1));
+			return true;
+		}
+		if (i >= 0 && (e.key() == GLFW.GLFW_KEY_UP || e.key() == GLFW.GLFW_KEY_DOWN)) {
+			nudge(active, e.key() == GLFW.GLFW_KEY_UP ? 1 : -1);
+			return true;
+		}
+		if (!active.key(e)) return super.keyPressed(e);
+		if (i >= 0) moved();
+		return true;
 	}
 
 	@Override
@@ -207,7 +306,9 @@ final class NewWaypoint extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent e) {
-		if (armed) name.typed(e);
+		if (!armed) return true;
+		active.typed(e);
+		if (active != name) moved();
 		return true;
 	}
 }

@@ -84,6 +84,7 @@ Until approval arrives, Nox can still be built and tested; only the final sign-i
         - Waypoints (`Waypoints.java`, `NewWaypoint.java`, page in `Menu.java`): B marks the place, U opens the list, H shows or hides them. A dot, with name and distance when aimed at. A world keeps its list in its own folder (`nox-waypoints.json`), servers in `waypoints/<address>.json` beside the settings, shared by all profiles.
         - 13 markers cost about 0.06 ms per picture. The list for a real server is saved (seen on the user's PC).
         - New (in the list, or B) shows a 9x9 grid of the blocks around the player, seen from above with the view direction up. The chosen blocks are highlighted in the world as one body, also while choosing; walls hide them. Older waypoints get the block below them. Slabs are highlighted as a whole block. Two waypoints with 11 blocks cost 0.1 to 0.2 ms per picture, markers included.
+        - The middle of the grid can be changed with X, Y and Z (typing, arrow keys or the wheel; Tab goes to the next one). The chosen squares move along. Y is where someone would stand; a solid block at exactly that place is taken itself. Servers that hide coordinates get no numbers.
         - Settings has "Module font": Nox (standard) or Minecraft, for all text modules show on the HUD (`Draw.hud`). The menu keeps its own. Minecraft's letters are drawn in whole screen pixels, so they come in steps. Checked from 854x480 to 2560x1440.
     - **Left:** the user picks from the suggestions for performance and other modules.
 

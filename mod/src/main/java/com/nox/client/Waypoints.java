@@ -256,7 +256,7 @@ public final class Waypoints {
 	}
 
 	static boolean any() {
-		return WAYS.on && !points.isEmpty();
+		return WAYS.on && !points.isEmpty() || Minecraft.getInstance().screen instanceof NewWaypoint;
 	}
 
 	/** Draws the blocks of every waypoint in the world, and of a new one while it's being made. Walls hide them. */
@@ -294,7 +294,9 @@ public final class Waypoints {
 		var left = new Vec3(camera.leftVector());
 		String world = world(mc);
 		List<Seen> seen = new ArrayList<>();
-		for (Point p : points) {
+		List<Point> all = new ArrayList<>(WAYS.on ? points : List.of());
+		if (mc.screen instanceof NewWaypoint making) all.add(making.point);
+		for (Point p : all) {
 			if (!p.on || !p.world.equals(world)) continue;
 			Vec3 to = p.shape().middle.subtract(camera.position());
 			double depth = to.dot(ahead);
