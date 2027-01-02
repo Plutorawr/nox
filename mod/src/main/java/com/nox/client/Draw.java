@@ -18,7 +18,16 @@ final class Draw {
 	static final int TOP = 3, BOTTOM = 12, BOTTOM_RIGHT = 8, ALL = 15;
 
 	/** The letters: page titles, panel titles, module names, normal text and small text. */
-	enum Type { HEAD, MID, TITLE, TEXT, SMALL }
+	enum Type {
+		HEAD(20), MID(14), TITLE(10), TEXT(10), SMALL(8);
+
+		/** How high a capital letter is, in design pixels. */
+		final int high;
+
+		Type(int high) {
+			this.high = high;
+		}
+	}
 
 	final GuiGraphics g;
 	final int width, height;
@@ -26,6 +35,8 @@ final class Draw {
 	final float u;
 	/** Everything drawn is this visible: 0 = not at all, 1 = fully. */
 	float fade = 1;
+	/** Text in Minecraft's own letters. */
+	private boolean blocky;
 	private final Style[] styles = new Style[Type.values().length];
 
 	Draw(GuiGraphics g) {
@@ -39,6 +50,16 @@ final class Draw {
 		g.pose().pushMatrix();
 		g.pose().scale(1f / window.getGuiScale());
 		Nox.drawing = true;
+	}
+
+	/** What follows belongs to a module on the HUD, so it gets the letters chosen for those. */
+	void hud(boolean on) {
+		blocky = on && Modules.MENU_FONT.is("Minecraft");
+	}
+
+	/** Screen pixels for each pixel of Minecraft's letters. Always whole ones, so they stay even; rather a bit big than too small to read. */
+	private int pixel(Type t) {
+		return Math.max(1, (int) (t.high * u / 7 + 0.6));
 	}
 
 	/** Must be called once when finished. */
@@ -129,6 +150,8 @@ final class Draw {
 	}
 
 	int textWidth(String s, Type t) {
+		// Without the gap after the last letter.
+		if (blocky) return Math.max(0, Minecraft.getInstance().font.width(s) - 1) * pixel(t);
 		return Minecraft.getInstance().font.width(styled(s, t));
 	}
 
@@ -136,8 +159,34 @@ final class Draw {
 	void text(String s, int x, int baseline, int argb, Type t) {
 		argb = alpha(argb, fade);
 		if (argb >>> 24 < 4) return;
+		if (blocky) {
+			blocky(s, x, baseline, argb, t, false);
+			return;
+		}
 		// Minecraft always places a font's baseline 7 units below the given point.
 		g.drawString(Minecraft.getInstance().font, styled(s, t), x, baseline - 7, argb, false);
+	}
+
+	/** Text with a soft shadow, so it can be read on anything. */
+	void label(String s, int x, int baseline, int argb, Type t) {
+		if (blocky) {
+			argb = alpha(argb, fade);
+			if (argb >>> 24 >= 4) blocky(s, x, baseline, argb, t, true);
+			return;
+		}
+		int by = Math.max(1, px(1));
+		text(s, x + by, baseline + by, 0x80000000, t);
+		text(s, x, baseline, argb, t);
+	}
+
+	/** These letters are 7 pixels high and rarely as high as Nox's, so they're put around the same middle. */
+	private void blocky(String s, int x, int baseline, int argb, Type t, boolean shadow) {
+		int by = pixel(t);
+		g.pose().pushMatrix();
+		g.pose().translate(x, baseline - Math.round((t.high * u + 7 * by) / 2));
+		g.pose().scale(by);
+		g.drawString(Minecraft.getInstance().font, s, 0, 0, argb, shadow);
+		g.pose().popMatrix();
 	}
 
 	void centred(String s, int x, int w, int baseline, int argb, Type t) {

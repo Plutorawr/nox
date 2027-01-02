@@ -228,6 +228,7 @@ public class Probe implements ClientModInitializer {
 		if (s.has("spin")) spin = s.get("spin").getAsDouble();
 		if (s.has("own")) mc.debugEntries.setStatus(net.minecraft.client.gui.components.debug.DebugScreenEntries.ENTITY_HITBOXES, net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.ALWAYS_ON);
 		if (s.has("blur")) log("blur " + ((Setting.Choice) Nox.module("blur").settings.get(0)).get() + " " + Nox.note() + " fps=" + mc.getFps());
+		if (s.has("font")) for (Setting x : Modules.MENU.settings) if (x instanceof Setting.Choice c) { c.set(s.get("font").getAsString()); log("font " + c.get()); }
 		if (s.has("overlay")) mc.debugEntries.toggleDebugOverlay();
 		if (s.has("clicks")) for (int i = 0; i < s.get("clicks").getAsInt(); i++) com.nox.client.Hud.clicked(i % 3 == 0 ? 1 : 0);
 		if (s.has("reset")) net.minecraft.client.KeyMapping.releaseAll();

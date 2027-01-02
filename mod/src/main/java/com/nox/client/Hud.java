@@ -88,6 +88,7 @@ public final class Hud {
 	static boolean widgets(Draw d, Module held, double mx, double my) {
 		Minecraft mc = Minecraft.getInstance();
 		boolean any = false;
+		d.hud(true);
 		long now = System.nanoTime();
 		passed = Math.min(0.1f, (now - last) / 1e9f);
 		last = now;
@@ -104,21 +105,15 @@ public final class Hud {
 				int colour = (m == FPS ? FPS_TEXT : m == PING ? PING_TEXT : m == COORDS ? COORDS_TEXT : SPRINT_TEXT).argb(1);
 				// Without a box the text is right at the edge, as if it stood alone.
 				int in = m.back.argb() == 0 ? 0 : d.px(8);
-				for (int i = 0; i < lines.length; i++) label(d, lines[i], r[0] + in, r[1] + d.px(17 + 18 * i), colour, Draw.Type.TEXT);
+				for (int i = 0; i < lines.length; i++) d.label(lines[i], r[0] + in, r[1] + d.px(17 + 18 * i), colour, Draw.Type.TEXT);
 			}
 			if (mx < 0) continue;
 			int out = d.px(5), line = Math.max(1, d.px(1.5));
 			if (m == over) d.outline(r[0] - out, r[1] - out, r[2] + out * 2, r[3] + out * 2, d.px(9), Math.max(2, line), Draw.ACCENT);
 			else d.dashes(r[0] - out, r[1] - out, r[2] + out * 2, r[3] + out * 2, line, 0x8CFFFFFF);
 		}
+		d.hud(false);
 		return any;
-	}
-
-	/** Text with a soft shadow, so it can be read on anything. */
-	static void label(Draw d, String s, int x, int baseline, int argb, Draw.Type t) {
-		int by = Math.max(1, d.px(1));
-		d.text(s, x + by, baseline + by, 0x80000000, t);
-		d.text(s, x, baseline, argb, t);
 	}
 
 	private static String[] lines(Minecraft mc, Module m) {
@@ -224,8 +219,8 @@ public final class Hud {
 			// White, turning red over the last third.
 			float left = item.isDamageableItem() ? 1 - (float) item.getDamageValue() / item.getMaxDamage() : 1;
 			int colour = Draw.mix(0xFFFF5C5C, Draw.TEXT, Math.min(1, left * 3)), middle = Math.round((11 + i * 20) * s);
-			if (down) label(d, value, x + wide + d.px(6), y + middle + d.px(5), colour, Draw.Type.TEXT);
-			else label(d, value, x + middle - d.textWidth(value, type) / 2, y + d.px(13), colour, type);
+			if (down) d.label(value, x + wide + d.px(6), y + middle + d.px(5), colour, Draw.Type.TEXT);
+			else d.label(value, x + middle - d.textWidth(value, type) / 2, y + d.px(13), colour, type);
 		}
 	}
 
@@ -247,6 +242,7 @@ public final class Hud {
 
 	/** Where a counter is on screen: x, y, width, height. */
 	static int[] place(Draw d, Module m) {
+		d.hud(true);
 		int[] size = size(d, m), at = m.moved ? new int[] { Math.round(m.x * (d.width - size[0])), Math.round(m.y * (d.height - size[1])) } : start(d, m, size[0], size[1]);
 		// Counters under a module's settings wait beside them while those are used, so they can still be seen.
 		return new int[] { Math.min(at[0], beside(d, size[0])), at[1], size[0], size[1] };

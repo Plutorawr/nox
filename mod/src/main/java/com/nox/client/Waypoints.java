@@ -6,7 +6,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.nox.client.mixin.GameRendererAccessor;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
@@ -15,8 +21,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import static com.nox.client.Modules.*;
 
@@ -28,9 +37,80 @@ public final class Waypoints {
 		String name, world;
 		int x, y, z, rgb;
 		boolean on = true;
+		/** The blocks that are highlighted. Call changed() after changing them. */
+		final Set<BlockPos> blocks = new LinkedHashSet<>();
+		private Shape shape;
 
-		Vec3 middle() {
-			return new Vec3(x + 0.5, y + 1, z + 0.5);
+		void changed() {
+			shape = null;
+		}
+
+		private Shape shape() {
+			if (shape == null) shape = Shape.of(this);
+			return shape;
+		}
+	}
+
+	private record Face(Vec3 from, Vec3 to, Direction side) {}
+
+	private record Line(Vec3 from, Vec3 to) {}
+
+	/** An edge of one block: where it starts, and to which side of it there's nothing. */
+	private record Edge(Direction.Axis along, BlockPos at, int u, int v) {}
+
+	/** The blocks as one body, without the walls and edges between them. `middle` is where the marker goes. */
+	private record Shape(Vec3 middle, AABB bounds, List<Face> faces, List<Line> lines) {
+		/** Just outside the blocks, or both would flicker. */
+		private static final double OUT = 0.01;
+
+		static Shape of(Point p) {
+			if (p.blocks.isEmpty()) return new Shape(new Vec3(p.x + 0.5, p.y + 1, p.z + 0.5), null, List.of(), List.of());
+			List<Face> faces = new ArrayList<>();
+			Set<Edge> edges = new HashSet<>();
+			AABB bounds = null;
+			double x = 0, z = 0;
+			for (BlockPos b : p.blocks) {
+				AABB box = new AABB(b);
+				bounds = bounds == null ? box : bounds.minmax(box);
+				x += b.getX() + 0.5;
+				z += b.getZ() + 0.5;
+				for (Direction side : Direction.values()) {
+					if (p.blocks.contains(b.relative(side))) continue;
+					Vec3 out = new Vec3(side.getStepX() * OUT, side.getStepY() * OUT, side.getStepZ() * OUT);
+					faces.add(new Face(new Vec3(box.minX, box.minY, box.minZ).add(out), new Vec3(box.maxX, box.maxY, box.maxZ).add(out), side));
+				}
+				for (Direction.Axis along : Direction.Axis.values()) {
+					Direction u = one(along, 1), v = one(along, 2);
+					for (int i = 0; i < 4; i++) {
+						BlockPos at = b.relative(u, i & 1).relative(v, i >> 1);
+						int full = 0, su = 0, sv = 0;
+						for (int j = 0; j < 4; j++) {
+							if (p.blocks.contains(at.relative(u, -(j & 1)).relative(v, -(j >> 1)))) full++;
+							else {
+								su += (j & 1) == 0 ? 1 : -1;
+								sv += j >> 1 == 0 ? 1 : -1;
+							}
+						}
+						// In the middle of a flat side there's no edge.
+						if (full < 4 && Math.abs(su) < 2 && Math.abs(sv) < 2) edges.add(new Edge(along, at, su, sv));
+					}
+				}
+			}
+			List<Line> lines = new ArrayList<>();
+			for (Edge e : edges) {
+				Direction on = one(e.along, 0), u = one(e.along, 1), v = one(e.along, 2);
+				if (edges.contains(new Edge(e.along, e.at.relative(on, -1), e.u, e.v))) continue;
+				int n = 1;
+				while (edges.contains(new Edge(e.along, e.at.relative(on, n), e.u, e.v))) n++;
+				Vec3 from = Vec3.atLowerCornerOf(e.at).add(u.getUnitVec3().scale(e.u * OUT)).add(v.getUnitVec3().scale(e.v * OUT));
+				lines.add(new Line(from, from.add(on.getUnitVec3().scale(n))));
+			}
+			return new Shape(new Vec3(x / p.blocks.size(), bounds.maxY + 1, z / p.blocks.size()), bounds, faces, lines);
+		}
+
+		/** The direction along an axis, or along one of the other two. */
+		private static Direction one(Direction.Axis axis, int next) {
+			return Direction.fromAxisAndDirection(Direction.Axis.values()[(axis.ordinal() + next) % 3], Direction.AxisDirection.POSITIVE);
 		}
 	}
 
@@ -75,6 +155,12 @@ public final class Waypoints {
 				p.z = o.get("z").getAsInt();
 				p.rgb = Integer.parseInt(o.get("colour").getAsString().substring(1), 16);
 				p.on = o.get("on").getAsBoolean();
+				// The first waypoints had no blocks yet: they get the one below.
+				if (!o.has("blocks")) p.blocks.add(new BlockPos(p.x, p.y - 1, p.z));
+				else for (JsonElement b : o.getAsJsonArray("blocks")) {
+					String[] at = b.getAsString().split(" ");
+					p.blocks.add(new BlockPos(Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2])));
+				}
 				points.add(p);
 			}
 		} catch (IOException | RuntimeException e) {
@@ -100,6 +186,9 @@ public final class Waypoints {
 			o.addProperty("z", p.z);
 			o.addProperty("colour", String.format("#%06x", p.rgb));
 			o.addProperty("on", p.on);
+			JsonArray blocks = new JsonArray();
+			for (BlockPos b : p.blocks) blocks.add(b.getX() + " " + b.getY() + " " + b.getZ());
+			o.add("blocks", blocks);
 			all.add(o);
 		}
 		Config.write(file, all);
@@ -153,7 +242,7 @@ public final class Waypoints {
 		if (!same) out.add(worldName(p.world));
 		// Servers can hide coordinates. That counts here too.
 		if (!mc.showOnlyReducedInfo()) out.add("X " + p.x + "  Y " + p.y + "  Z " + p.z);
-		if (same) out.add(far(p.middle().distanceTo(mc.player.position())));
+		if (same) out.add(far(p.shape().middle.distanceTo(mc.player.position())));
 		return String.join("  ·  ", out);
 	}
 
@@ -168,6 +257,27 @@ public final class Waypoints {
 
 	static boolean any() {
 		return WAYS.on && !points.isEmpty();
+	}
+
+	/** Draws the blocks of every waypoint in the world, and of a new one while it's being made. Walls hide them. */
+	public static void blocks(Frustum view) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null) return;
+		String world = world(mc);
+		if (WAYS.on) for (Point p : points) if (p.on && p.world.equals(world)) blocks(mc, view, p);
+		if (mc.screen instanceof NewWaypoint making) blocks(mc, view, making.point);
+	}
+
+	private static void blocks(Minecraft mc, Frustum view, Point p) {
+		Shape s = p.shape();
+		float line = WAY_LINE.get() / 100, fill = WAY_FILL.get() / 100;
+		if (s.bounds == null || !view.isVisible(s.bounds)) return;
+		if (fill > 0) {
+			var style = GizmoStyle.fill(Draw.alpha(0xFF000000 | p.rgb, fill));
+			for (Face f : s.faces) Gizmos.rect(f.from, f.to, f.side, style);
+		}
+		float thick = 2 * Math.max(1, mc.getWindow().getHeight() / 720f);
+		if (line > 0) for (Line l : s.lines) Gizmos.line(l.from, l.to, Draw.alpha(0xFF000000 | p.rgb, line), thick);
 	}
 
 	private record Seen(Point p, int x, int y, double far) {}
@@ -186,7 +296,7 @@ public final class Waypoints {
 		List<Seen> seen = new ArrayList<>();
 		for (Point p : points) {
 			if (!p.on || !p.world.equals(world)) continue;
-			Vec3 to = p.middle().subtract(camera.position());
+			Vec3 to = p.shape().middle.subtract(camera.position());
 			double depth = to.dot(ahead);
 			if (depth < 0.1) continue;
 			double x = d.width / 2.0 - to.dot(left) / depth * pixels, y = d.height / 2.0 - to.dot(up) / depth * pixels;
@@ -199,7 +309,9 @@ public final class Waypoints {
 			seen.remove(aimed);
 			seen.add(aimed);
 		}
+		d.hud(true);
 		for (Seen s : seen) marker(d, s, s == aimed);
+		d.hud(false);
 	}
 
 	private static double off(Draw d, Seen s) {
@@ -222,8 +334,8 @@ public final class Waypoints {
 			int top = s.y < d.height / 2 ? y - edge - d.px(5) - h : y + dot + edge + d.px(5);
 			WAYS.back.draw(d, left - d.px(8), top, w + d.px(16), h);
 			int baseline = top + h / 2 + d.px(type == Draw.Type.MID ? 7 : type == Draw.Type.TEXT ? 5 : 4);
-			Hud.label(d, s.p.name, left, baseline, Draw.TEXT, type);
-			if (!far.isEmpty()) Hud.label(d, far, left + name + gap, baseline, Draw.SOFT, type);
+			d.label(s.p.name, left, baseline, Draw.TEXT, type);
+			if (!far.isEmpty()) d.label(far, left + name + gap, baseline, Draw.SOFT, type);
 		}
 		d.fade = 1;
 	}

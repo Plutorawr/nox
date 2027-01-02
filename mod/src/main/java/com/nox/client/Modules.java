@@ -107,7 +107,9 @@ public final class Modules {
 	public static final Choice WAY_FAR = shown("far", "Distance", "Show");
 	public static final Range WAY_SIZE = percent("size", "Size", 60, 200, 100);
 	public static final Range WAY_ALPHA = percent("alpha", "Strength", 20, 100, 100);
-	public static final Module WAYS = new Module("ways", "Waypoints", WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA).on(new Back(null, 0)).standard();
+	public static final Range WAY_LINE = percent("line", "Block edges", 0, 100, 100);
+	public static final Range WAY_FILL = percent("fill", "Block fill", 0, 100, 25);
+	public static final Module WAYS = new Module("ways", "Waypoints", WAY_NAME, WAY_FAR, WAY_SIZE, WAY_ALPHA, WAY_LINE, WAY_FILL).on(new Back(null, 0)).standard();
 
 	// ---- Camera and world ----
 	public static final Range VIVID_AMOUNT = percent("amt", "Saturation", 0, 300, 125);
@@ -162,7 +164,9 @@ public final class Modules {
 	// ---- the menu itself: not in the list, but saved with the rest ----
 	public static final Range MENU_DARK = percent("dark", "Darkness", 20, 95, 45);
 	public static final Range MENU_BLUR = range("blur", "Blur", 0, 20, 1, 14, "%.0f");
-	public static final Module MENU = new Module("menu", "Menu", MENU_DARK, MENU_BLUR);
+	/** For everything modules show on the HUD; the menu keeps its own letters. */
+	public static final Choice MENU_FONT = new Choice("font", "Module font", "Nox", "Nox", "Minecraft");
+	public static final Module MENU = new Module("menu", "Menu", MENU_FONT, MENU_DARK, MENU_BLUR);
 
 	public record Group(String name, List<Module> modules) {}
 

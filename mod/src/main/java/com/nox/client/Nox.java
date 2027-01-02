@@ -57,7 +57,7 @@ public class Nox implements ClientModInitializer {
 		Waypoints.tick(mc);
 		boolean add = tapped(WAY_NEW), list = tapped(WAY_LIST), show = tapped(WAY_SHOW);
 		if (mc.player != null && mc.screen == null) {
-			if (add) mc.setScreen(new NewWaypoint());
+			if (add) mc.setScreen(new NewWaypoint(false));
 			else if (list) mc.setScreen(new Menu(Menu.WAYS));
 			else if (show) {
 				Modules.WAYS.on = !Modules.WAYS.on;

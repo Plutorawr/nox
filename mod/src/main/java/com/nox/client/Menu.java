@@ -307,12 +307,7 @@ public final class Menu extends Screen {
 		d.icon("close", right, y, h, h, d.px(20), 1.7, hover ? Draw.TEXT : Draw.SOFT);
 		if (page == WAYS && minecraft.player != null) {
 			int w = d.textWidth("New", Type.TEXT) + d.px(50), x = right - d.px(10) - w;
-			hover = spot(x, y, w, h, () -> {
-				var p = Waypoints.here(minecraft);
-				Waypoints.add(p);
-				rowsTo = 0;
-				name(p);
-			});
+			hover = spot(x, y, w, h, () -> minecraft.setScreen(new NewWaypoint(true)));
 			d.round(x, y, w, h, r, hover ? 0xFFFFFFFF : Draw.ACCENT);
 			d.icon("plus", x + d.px(12), y, d.px(17), h, d.px(17), 2, Draw.INK);
 			d.text("New", x + d.px(36), y + d.px(24), Draw.INK, Type.TEXT);
